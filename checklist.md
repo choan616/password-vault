@@ -21,7 +21,8 @@
 ## 2. 두 껍데기
 - [ ] PC 크롬 확장: 주소 확인 후 로그인 칸 채우기
 - [x] 아이폰 웹앱: 매니페스트·아이콘·서비스 워커, 복사 30초 뒤 지우기 시도 (12-24, 실기기 확인 전)
-- [ ] GitHub Pages 켜기(Settings > Pages > Source: GitHub Actions) — choan
+- [x] GitHub Pages 켜기, 배포 주소 https://choan616.github.io/password-vault/ (12-24)
+- [x] 아이폰 실기기: 보관함 만들기, 잠금 후 열기, 홈 화면 추가 후 열기 모두 동작(choan 확인 12-24)
 
 ## 3. QR 보내기·받기
 - [x] 항목 하나를 보관함 전송 키로 암호화해 QR 문자열로 만들기 (12-24, 화면 표시는 아직)
