@@ -12,6 +12,8 @@ import {
   saveVault,
   updateEntry,
   getTransferKey,
+  ensureTransferKey,
+  generatePassword,
   type KdfOptions,
 } from '../src/core/vault';
 
@@ -78,5 +80,21 @@ describe('vault', () => {
     const key = getTransferKey(db);
     const reopened = await openVault(await saveVault(db), 'master-pw');
     expect(getTransferKey(reopened)).toBe(key);
+  });
+
+  it('전송 키가 없는 보관함에는 한 번만 넣는다', () => {
+    const db = createVault('master-pw', 'v', FAST);
+    db.meta.customData.delete('pv.transferKey');
+    expect(ensureTransferKey(db)).toBe(true);
+    const key = getTransferKey(db);
+    expect(ensureTransferKey(db)).toBe(false);
+    expect(getTransferKey(db)).toBe(key);
+  });
+
+  it('암호 생성기는 길이를 지키고 매번 다르다', () => {
+    const a = generatePassword(24);
+    expect(a).toHaveLength(24);
+    expect(generatePassword(24)).not.toBe(a);
+    expect(a).not.toMatch(/[0O1lI]/);
   });
 });

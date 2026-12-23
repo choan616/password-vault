@@ -145,6 +145,30 @@ export function findByUrl(db: kdbxweb.Kdbx, pageUrl: string): EntryView[] {
   });
 }
 
+// KeePassXC 등 다른 앱에서 만든 보관함에는 전송 키가 없다. 가져올 때 한 번 넣어 준다.
+export function ensureTransferKey(db: kdbxweb.Kdbx): boolean {
+  if (db.meta.customData.get(TRANSFER_KEY_FIELD)?.value) return false;
+  db.meta.customData.set(TRANSFER_KEY_FIELD, { value: randomBase64(32) });
+  return true;
+}
+
+export function vaultName(db: kdbxweb.Kdbx): string {
+  return db.meta.name || '내 보관함';
+}
+
+export function generatePassword(length = 20): string {
+  // 헷갈리는 글자(0 O 1 l I)를 뺀 문자 집합. 거부 샘플링으로 치우침 없이 고른다.
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%^&*-_=+';
+  const out: string[] = [];
+  const limit = 256 - (256 % chars.length);
+  while (out.length < length) {
+    for (const b of crypto.getRandomValues(new Uint8Array(length * 2))) {
+      if (b < limit && out.length < length) out.push(chars[b % chars.length]);
+    }
+  }
+  return out.join('');
+}
+
 export function getTransferKey(db: kdbxweb.Kdbx): string {
   const value = db.meta.customData.get(TRANSFER_KEY_FIELD)?.value;
   if (!value) throw new Error('이 보관함에는 전송 키가 없음');
