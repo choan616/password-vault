@@ -1,0 +1,23 @@
+{
+  "name": "password-vault",
+  "version": "1.0.0",
+  "description": "서버에 저장하지 않는 개인 암호 관리 앱 (KeePass 형식)",
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "hash-wasm": "^4.13.0",
+    "kdbxweb": "^2.1.1"
+  },
+  "devDependencies": {
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5",
+    "vitest": "^5.1.2"
+  },
+  "private": true,
+  "type": "module"
+}
