@@ -17,3 +17,4 @@
 - 12-24 브라우저에서 kdbxweb는 WebCrypto와 브라우저 DOMParser를 써서 @xmldom/xmldom(알려진 취약점)은 노드 테스트에서만 쓰임.
 - 12-24 앱 표시 이름은 임시로 '금고'. choan이 바꿀 수 있음.
 - 12-24 아이폰 확인(choan "모두 작동한다"): CSP의 wasm-unsafe-eval로 hash-wasm Argon2가 아이폰 사파리에서 동작함. 64MiB 설정의 체감 속도는 아직 따로 묻지 않음.
+- 12-24 QR 라이브러리(choan 허락): qrcode로 그리기, jsqr로 읽기. 카메라 화면을 긴 변 720px로 줄여 0.25초마다 읽고, PV1:로 시작하는 QR만 받음. 화면을 떠나거나 잠그면 카메라를 끔.
