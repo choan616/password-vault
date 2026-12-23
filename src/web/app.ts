@@ -17,6 +17,8 @@ import {
 } from '../core/vault';
 import { loadStored, markExported, requestPersist, saveStored, type StoredVault } from './storage';
 import { field, h } from './dom';
+import { encodeEntryForQr, receiveEntryFromQr, DEFAULT_MAX_AGE_MS } from '../core/transfer';
+import { qrImage, startScanner, stopCamera } from './qr';
 
 const AUTO_LOCK_MS = 3 * 60 * 1000;
 const CLIPBOARD_CLEAR_MS = 30 * 1000;
@@ -29,6 +31,7 @@ let failedAttempts = 0;
 let lockedUntil = 0;
 
 function show(...children: (Node | null)[]): void {
+  stopCamera();
   root.replaceChildren(...children.filter((c): c is Node => c !== null));
   window.scrollTo(0, 0);
 }
@@ -52,6 +55,7 @@ function busy(button: HTMLButtonElement, text: string): () => void {
 // --- 잠금 ---
 
 function lock(): void {
+  stopCamera();
   db = null;
   window.clearTimeout(idleTimer);
   renderUnlock();
@@ -297,6 +301,7 @@ function renderMenu(): void {
   show(
     h('header', { class: 'top' }, h('h1', {}, '더 보기')),
     h('div', { class: 'stack' },
+      h('button', { class: 'ghost', onclick: renderReceive }, 'QR로 암호 받기'),
       h('button', { class: 'ghost', onclick: exportFile }, '보관함 파일 내보내기'),
       importButton('보관함 파일 가져오기(지금 보관함을 바꿔요)'),
       h('button', { class: 'ghost', onclick: () => renderList() }, '목록으로'),
@@ -345,6 +350,7 @@ function renderDetail(id: string): void {
       h('button', { class: 'primary', onclick: () => copy(getPassword(db!, id), '암호') }, '암호 복사'),
       e.username ? h('button', { class: 'ghost', onclick: () => copy(e.username, '아이디') }, '아이디 복사') : null,
       e.url ? h('a', { class: 'button ghost', href: e.url.includes('://') ? e.url : `https://${e.url}`, target: '_blank', rel: 'noopener noreferrer' }, '사이트 열기') : null,
+      h('button', { class: 'ghost', onclick: () => renderSend(id) }, 'QR로 보내기'),
       h('button', { class: 'ghost', onclick: () => renderEdit(e) }, '고치기'),
       h('button', { class: 'danger', onclick: async () => {
         if (!confirm(`'${e.title}' 항목을 지울까요? KeePass 휴지통으로 옮겨져요.`)) return;
@@ -355,6 +361,57 @@ function renderDetail(id: string): void {
       } }, '지우기'),
     ),
   );
+}
+
+// --- QR 보내기·받기 ---
+
+async function renderSend(id: string): Promise<void> {
+  if (!db) return lock();
+  const e = listEntries(db).find((x) => x.id === id);
+  if (!e) return renderList();
+  let img: HTMLImageElement | null = null;
+  let error = '';
+  try {
+    img = h('img', { class: 'qr', alt: `${e.title} 전송용 QR`, src: await qrImage(await encodeEntryForQr(db, id)) });
+  } catch (err) {
+    error = (err as Error).message;
+  }
+  const minutes = Math.round(DEFAULT_MAX_AGE_MS / 60000);
+  show(
+    h('header', { class: 'top' }, h('h1', {}, 'QR로 보내기'), h('button', { class: 'ghost small', onclick: () => renderDetail(id) }, '닫기')),
+    h('p', { class: 'lead' }, `'${e.title || '(제목 없음)'}' 항목이에요. 다른 기기에서 금고를 열고 'QR로 암호 받기'로 찍어 주세요.`),
+    img,
+    error ? h('p', { class: 'error' }, error) : null,
+    h('p', { class: 'hint' }, `이 QR은 ${minutes}분 동안만 받을 수 있고, 같은 보관함 파일을 가진 기기만 열 수 있어요. 다 옮겼으면 닫아 주세요.`),
+  );
+}
+
+function renderReceive(): void {
+  if (!db) return lock();
+  const video = h('video', { class: 'camera', playsinline: true, muted: true });
+  const status = h('p', { class: 'hint', role: 'status' }, '카메라를 켜는 중…');
+  show(
+    h('header', { class: 'top' }, h('h1', {}, 'QR로 받기'), h('button', { class: 'ghost small', onclick: () => renderList() }, '닫기')),
+    video,
+    status,
+  );
+  startScanner(video, async (text) => {
+    status.textContent = '읽었어요. 저장하는 중…';
+    try {
+      const result = await receiveEntryFromQr(db!, text);
+      await persist();
+      toast(result.action === 'added' ? '새 항목으로 저장했어요.' : '같은 항목이 있어서 새 내용으로 바꿨어요.');
+      renderDetail(result.id);
+    } catch (err) {
+      status.textContent = `${(err as Error).message}. 다시 찍으려면 닫고 다시 열어 주세요.`;
+    }
+  })
+    .then(() => {
+      status.textContent = '보내는 기기에 띄운 QR을 화면 가운데에 맞춰 주세요.';
+    })
+    .catch(() => {
+      status.textContent = '카메라를 쓸 수 없어요. 설정에서 이 앱(사파리)의 카메라 접근을 허용해 주세요.';
+    });
 }
 
 // --- 추가·고치기 ---
