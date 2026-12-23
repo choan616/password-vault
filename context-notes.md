@@ -16,4 +16,4 @@
 - 12-24 CSP를 index.html 메타로 걸어 같은 출처 스크립트만 허용. hash-wasm이 wasm을 쓰므로 'wasm-unsafe-eval'만 추가. 아이폰 사파리에서 막히지 않는지 실기기 확인 필요.
 - 12-24 브라우저에서 kdbxweb는 WebCrypto와 브라우저 DOMParser를 써서 @xmldom/xmldom(알려진 취약점)은 노드 테스트에서만 쓰임.
 - 12-24 앱 표시 이름은 임시로 '금고'. choan이 바꿀 수 있음.
-- 12-24 아이폰 확인(choan "모두 작동한다"): CSP의 wasm-unsafe-eval로 hash-wasm Argon2가 아이폰 사파리에서 동작함. 64MiB 설정도 쓸 만한 속도.
+- 12-24 아이폰 확인(choan "모두 작동한다"): CSP의 wasm-unsafe-eval로 hash-wasm Argon2가 아이폰 사파리에서 동작함. 64MiB 설정의 체감 속도는 아직 따로 묻지 않음.
