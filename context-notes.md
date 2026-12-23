@@ -11,3 +11,8 @@
 - 12-24 키 만들기 설정: Argon2id, 메모리 64MiB, 반복 2, 병렬 1(kdbxweb 기본은 Argon2d 1MiB라 올림). 아이폰 실기기 속도 확인 필요. 테스트는 속도 때문에 1MiB.
 - 12-24 QR 전송 키: 보관함 만들 때 32바이트 무작위 키를 KDBX 메타 customData `pv.transferKey`에 넣음. 파일 안에서 암호화되므로 같은 파일+마스터 암호를 가진 기기만 가짐. QR은 `PV1:` + base64url(IV 12바이트 + AES-GCM 암호문), 추가 데이터 `pv-transfer-v1`, 10분 지나면 거부.
 - 12-24 npm audit: kdbxweb 2.1.1이 쓰는 @xmldom/xmldom에 알려진 취약점(느려지는 파싱 등) 있음. 자동 수정은 kdbxweb 2.1.0으로 내리는 깨지는 변경이라 보류. 우리가 여는 XML은 내 보관함 파일뿐이고 QR은 XML을 쓰지 않음. 나중에 다시 확인.
+- 12-24 웹앱 먼저(choan 결정): 공용 화면을 아이폰 웹앱으로 먼저 만들고, 크롬 확장은 같은 화면을 감싸기로.
+- 12-24 화면은 프레임워크 없이 TypeScript + 작은 DOM 도우미. 문자열은 항상 텍스트 노드로 넣어 innerHTML을 쓰지 않음(XSS 방지).
+- 12-24 CSP를 index.html 메타로 걸어 같은 출처 스크립트만 허용. hash-wasm이 wasm을 쓰므로 'wasm-unsafe-eval'만 추가. 아이폰 사파리에서 막히지 않는지 실기기 확인 필요.
+- 12-24 브라우저에서 kdbxweb는 WebCrypto와 브라우저 DOMParser를 써서 @xmldom/xmldom(알려진 취약점)은 노드 테스트에서만 쓰임.
+- 12-24 앱 표시 이름은 임시로 '금고'. choan이 바꿀 수 있음.
