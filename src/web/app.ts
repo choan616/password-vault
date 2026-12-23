@@ -1,0 +1,417 @@
+// 아이폰 웹앱 화면: 만들기, 잠금 해제, 목록, 상세, 편집, 내보내기·가져오기, 자동 잠금
+import type { Kdbx } from 'kdbxweb';
+import {
+  addEntry,
+  createVault,
+  ensureTransferKey,
+  generatePassword,
+  getPassword,
+  listEntries,
+  openVault,
+  removeEntry,
+  saveVault,
+  updateEntry,
+  vaultName,
+  type EntryInput,
+  type EntryView,
+} from '../core/vault';
+import { loadStored, markExported, requestPersist, saveStored, type StoredVault } from './storage';
+import { field, h } from './dom';
+
+const AUTO_LOCK_MS = 3 * 60 * 1000;
+const CLIPBOARD_CLEAR_MS = 30 * 1000;
+
+let root: HTMLElement;
+let db: Kdbx | null = null;
+let stored: StoredVault | undefined;
+let idleTimer: number | undefined;
+let failedAttempts = 0;
+let lockedUntil = 0;
+
+function show(...children: (Node | null)[]): void {
+  root.replaceChildren(...children.filter((c): c is Node => c !== null));
+  window.scrollTo(0, 0);
+}
+
+function toast(message: string): void {
+  const el = h('div', { class: 'toast', role: 'status' }, message);
+  document.body.append(el);
+  setTimeout(() => el.remove(), 2400);
+}
+
+function busy(button: HTMLButtonElement, text: string): () => void {
+  const before = button.textContent;
+  button.disabled = true;
+  button.textContent = text;
+  return () => {
+    button.disabled = false;
+    button.textContent = before;
+  };
+}
+
+// --- 잠금 ---
+
+function lock(): void {
+  db = null;
+  window.clearTimeout(idleTimer);
+  renderUnlock();
+}
+
+function touch(): void {
+  if (!db) return;
+  window.clearTimeout(idleTimer);
+  idleTimer = window.setTimeout(lock, AUTO_LOCK_MS);
+}
+
+function setupAutoLock(): void {
+  for (const ev of ['pointerdown', 'keydown', 'scroll']) {
+    document.addEventListener(ev, touch, { passive: true });
+  }
+  // 홈 화면으로 나가거나 다른 앱으로 바꾸면 바로 잠근다.
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden' && db) lock();
+  });
+}
+
+async function persist(): Promise<void> {
+  if (!db) return;
+  const bytes = await saveVault(db);
+  await saveStored(bytes, stored?.exportedAt ?? null);
+  stored = await loadStored();
+}
+
+// --- 처음 화면 ---
+
+function renderWelcome(): void {
+  show(
+    h('header', { class: 'top' }, h('h1', {}, '금고')),
+    h('p', { class: 'lead' }, '암호를 이 기기 안에만, KeePass 형식 파일로 보관해요. 서버로는 아무것도 보내지 않아요.'),
+    h('div', { class: 'actions' },
+      h('button', { class: 'primary', onclick: renderCreate }, '새 보관함 만들기'),
+      importButton('보관함 파일 가져오기'),
+    ),
+  );
+}
+
+function renderCreate(): void {
+  const name = h('input', { type: 'text', value: '내 보관함', autocomplete: 'off' });
+  const pw = h('input', { type: 'password', autocomplete: 'new-password' });
+  const pw2 = h('input', { type: 'password', autocomplete: 'new-password' });
+  const agree = h('input', { type: 'checkbox' });
+  const error = h('p', { class: 'error', role: 'alert' });
+  const submit = h('button', { class: 'primary', type: 'submit' }, '만들기');
+
+  const form = h('form', {
+    onsubmit: async (e) => {
+      e.preventDefault();
+      error.textContent = '';
+      if (pw.value.length < 12) return void (error.textContent = '마스터 암호는 12자 이상으로 해 주세요. 단어 4~5개를 이은 문장이 외우기 쉬워요.');
+      if (pw.value !== pw2.value) return void (error.textContent = '두 암호가 서로 달라요.');
+      if (!agree.checked) return void (error.textContent = '마스터 암호를 잊으면 되살릴 수 없다는 항목을 확인해 주세요.');
+      const done = busy(submit, '만드는 중…');
+      try {
+        db = createVault(pw.value, name.value.trim() || '내 보관함');
+        stored = undefined;
+        await persist();
+        await requestPersist();
+        touch();
+        renderList();
+      } catch (err) {
+        error.textContent = `만들지 못했어요: ${(err as Error).message}`;
+      } finally {
+        done();
+      }
+    },
+  },
+    field('보관함 이름', name),
+    field('마스터 암호', pw, '12자 이상. 이 기기 밖으로 나가지 않아요.'),
+    field('마스터 암호 확인', pw2),
+    h('label', { class: 'check' }, agree, h('span', {}, '마스터 암호를 잊으면 저를 포함해 아무도 되살릴 수 없다는 걸 이해했어요.')),
+    error,
+    h('div', { class: 'actions' }, submit, h('button', { type: 'button', class: 'ghost', onclick: renderWelcome }, '뒤로')),
+  );
+  show(h('header', { class: 'top' }, h('h1', {}, '새 보관함')), form);
+}
+
+// --- 가져오기·내보내기 ---
+
+function importButton(label: string): HTMLElement {
+  const input = h('input', { type: 'file', accept: '.kdbx,application/octet-stream', class: 'hidden' });
+  input.addEventListener('change', async () => {
+    const file = input.files?.[0];
+    if (file) renderImportUnlock(await file.arrayBuffer(), file.name);
+  });
+  return h('label', { class: 'button ghost' }, label, input);
+}
+
+function renderImportUnlock(bytes: ArrayBuffer, fileName: string): void {
+  const pw = h('input', { type: 'password', autocomplete: 'current-password' });
+  const error = h('p', { class: 'error', role: 'alert' });
+  const submit = h('button', { class: 'primary', type: 'submit' }, '가져오기');
+  const replacing = stored !== undefined;
+  show(
+    h('header', { class: 'top' }, h('h1', {}, '파일 가져오기')),
+    h('p', { class: 'lead' }, fileName),
+    replacing ? h('p', { class: 'warn' }, '지금 이 기기의 보관함을 이 파일로 바꿔요. 지금 보관함을 먼저 내보내 두는 걸 권해요.') : null,
+    h('form', {
+      onsubmit: async (e) => {
+        e.preventDefault();
+        const done = busy(submit, '여는 중…');
+        try {
+          const opened = await openVault(bytes, pw.value);
+          ensureTransferKey(opened);
+          db = opened;
+          await saveStored(await saveVault(opened), Date.now());
+          stored = await loadStored();
+          await requestPersist();
+          touch();
+          renderList();
+        } catch {
+          error.textContent = '마스터 암호가 맞지 않거나 KeePass 파일이 아니에요.';
+        } finally {
+          done();
+        }
+      },
+    },
+      field('이 파일의 마스터 암호', pw),
+      error,
+      h('div', { class: 'actions' }, submit, h('button', { type: 'button', class: 'ghost', onclick: () => (db ? renderList() : start()) }, '취소')),
+    ),
+  );
+}
+
+async function exportFile(): Promise<void> {
+  if (!db) return;
+  const bytes = await saveVault(db);
+  const name = `${vaultName(db)}.kdbx`;
+  const file = new File([bytes], name, { type: 'application/octet-stream' });
+  try {
+    if (navigator.canShare?.({ files: [file] })) {
+      await navigator.share({ files: [file], title: name });
+    } else {
+      const url = URL.createObjectURL(file);
+      h('a', { href: url, download: name }).click();
+      setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    }
+    await markExported();
+    stored = await loadStored();
+    toast('보관함 파일을 내보냈어요.');
+    renderList();
+  } catch (err) {
+    // 공유 창을 닫은 경우는 조용히 넘어간다.
+    if ((err as Error).name !== 'AbortError') toast('내보내지 못했어요.');
+  }
+}
+
+// --- 잠금 해제 ---
+
+function renderUnlock(): void {
+  const pw = h('input', { type: 'password', autocomplete: 'current-password' });
+  const error = h('p', { class: 'error', role: 'alert' });
+  const submit = h('button', { class: 'primary', type: 'submit' }, '열기');
+  show(
+    h('header', { class: 'top' }, h('h1', {}, '금고'), h('span', { class: 'sub' }, '잠겨 있어요')),
+    h('form', {
+      onsubmit: async (e) => {
+        e.preventDefault();
+        if (!stored) return start();
+        const wait = lockedUntil - Date.now();
+        if (wait > 0) return void (error.textContent = `${Math.ceil(wait / 1000)}초 뒤에 다시 해 주세요.`);
+        const done = busy(submit, '여는 중…');
+        try {
+          db = await openVault(stored.bytes, pw.value);
+          failedAttempts = 0;
+          touch();
+          renderList();
+        } catch {
+          failedAttempts += 1;
+          if (failedAttempts >= 3) lockedUntil = Date.now() + 5000 * (failedAttempts - 2);
+          error.textContent = '마스터 암호가 맞지 않아요.';
+          pw.select();
+        } finally {
+          done();
+        }
+      },
+    },
+      field('마스터 암호', pw),
+      error,
+      h('div', { class: 'actions' }, submit),
+    ),
+  );
+  pw.focus();
+}
+
+// --- 목록 ---
+
+function host(url: string): string {
+  try {
+    return new URL(url.includes('://') ? url : `https://${url}`).hostname;
+  } catch {
+    return url;
+  }
+}
+
+function renderList(query = ''): void {
+  if (!db) return lock();
+  const search = h('input', { type: 'search', placeholder: '검색', value: query, autocomplete: 'off' });
+  const list = h('ul', { class: 'entries' });
+  const fill = (): void => {
+    const q = search.value.trim().toLowerCase();
+    const items = listEntries(db!)
+      .filter((e) => !q || [e.title, e.username, e.url].some((v) => v.toLowerCase().includes(q)))
+      .sort((a, b) => a.title.localeCompare(b.title, 'ko'));
+    list.replaceChildren(
+      ...(items.length
+        ? items.map((e) =>
+            h('li', {}, h('button', { class: 'row', onclick: () => renderDetail(e.id) },
+              h('span', { class: 'title' }, e.title || '(제목 없음)'),
+              h('span', { class: 'meta' }, [e.username, e.url && host(e.url)].filter(Boolean).join(' · ')),
+            )),
+          )
+        : [h('li', { class: 'empty' }, q ? '맞는 항목이 없어요.' : '아직 항목이 없어요. 아래 추가로 첫 암호를 넣어 보세요.')]),
+    );
+  };
+  search.addEventListener('input', fill);
+  fill();
+
+  const needsBackup = !stored?.exportedAt || stored.savedAt > stored.exportedAt;
+  show(
+    h('header', { class: 'top' },
+      h('h1', {}, vaultName(db)),
+      h('button', { class: 'ghost small', onclick: lock }, '잠그기'),
+    ),
+    needsBackup
+      ? h('p', { class: 'warn' }, '바뀐 내용을 아직 파일로 내보내지 않았어요. 이 기기 저장소가 지워질 수 있어서 백업 파일이 필요해요. ',
+          h('button', { class: 'link', onclick: exportFile }, '지금 내보내기'))
+      : null,
+    search,
+    list,
+    h('div', { class: 'actions sticky' },
+      h('button', { class: 'primary', onclick: () => renderEdit() }, '추가'),
+      h('button', { class: 'ghost', onclick: renderMenu }, '더 보기'),
+    ),
+  );
+}
+
+function renderMenu(): void {
+  show(
+    h('header', { class: 'top' }, h('h1', {}, '더 보기')),
+    h('div', { class: 'stack' },
+      h('button', { class: 'ghost', onclick: exportFile }, '보관함 파일 내보내기'),
+      importButton('보관함 파일 가져오기(지금 보관함을 바꿔요)'),
+      h('button', { class: 'ghost', onclick: () => renderList() }, '목록으로'),
+    ),
+    h('p', { class: 'hint' }, '내보낸 파일은 KeePassXC나 KeePassium에서도 열려요. 파일은 잠겨 있어서 메신저나 케이블로 옮겨도 마스터 암호 없이는 못 열어요.'),
+  );
+}
+
+// --- 상세 ---
+
+async function copy(text: string, label: string): Promise<void> {
+  try {
+    await navigator.clipboard.writeText(text);
+    toast(`${label}를 복사했어요. 30초 뒤에 지우기를 시도해요.`);
+    setTimeout(() => {
+      // iOS에서는 앱이 화면에 있을 때만 지워질 수 있다(실기기 확인 필요).
+      navigator.clipboard.writeText('').catch(() => undefined);
+    }, CLIPBOARD_CLEAR_MS);
+  } catch {
+    toast('복사하지 못했어요.');
+  }
+}
+
+function renderDetail(id: string): void {
+  if (!db) return lock();
+  const e = listEntries(db).find((x) => x.id === id);
+  if (!e) return renderList();
+  const secret = h('span', { class: 'secret' }, '••••••••••');
+  let shown = false;
+  const toggle = h('button', { class: 'link', onclick: () => {
+    shown = !shown;
+    secret.textContent = shown ? getPassword(db!, id) : '••••••••••';
+    toggle.textContent = shown ? '숨기기' : '보기';
+  } }, '보기');
+
+  const rows: [string, Node][] = [
+    ['아이디', h('span', {}, e.username || '-')],
+    ['암호', h('span', { class: 'inline' }, secret, toggle)],
+    ['주소', h('span', {}, e.url || '-')],
+  ];
+  show(
+    h('header', { class: 'top' }, h('h1', {}, e.title || '(제목 없음)'), h('button', { class: 'ghost small', onclick: () => renderList() }, '목록')),
+    h('dl', { class: 'detail' }, ...rows.flatMap(([k, v]) => [h('dt', {}, k), h('dd', {}, v)]),
+      e.notes ? h('dt', {}, '메모') : null, e.notes ? h('dd', { class: 'notes' }, e.notes) : null),
+    h('div', { class: 'stack' },
+      h('button', { class: 'primary', onclick: () => copy(getPassword(db!, id), '암호') }, '암호 복사'),
+      e.username ? h('button', { class: 'ghost', onclick: () => copy(e.username, '아이디') }, '아이디 복사') : null,
+      e.url ? h('a', { class: 'button ghost', href: e.url.includes('://') ? e.url : `https://${e.url}`, target: '_blank', rel: 'noopener noreferrer' }, '사이트 열기') : null,
+      h('button', { class: 'ghost', onclick: () => renderEdit(e) }, '고치기'),
+      h('button', { class: 'danger', onclick: async () => {
+        if (!confirm(`'${e.title}' 항목을 지울까요? KeePass 휴지통으로 옮겨져요.`)) return;
+        removeEntry(db!, id);
+        await persist();
+        toast('지웠어요.');
+        renderList();
+      } }, '지우기'),
+    ),
+  );
+}
+
+// --- 추가·고치기 ---
+
+function renderEdit(existing?: EntryView): void {
+  if (!db) return lock();
+  const title = h('input', { type: 'text', value: existing?.title ?? '', autocomplete: 'off', required: true });
+  const username = h('input', { type: 'text', value: existing?.username ?? '', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false' });
+  const password = h('input', { type: 'text', value: existing ? getPassword(db, existing.id) : '', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', class: 'mono' });
+  const url = h('input', { type: 'url', value: existing?.url ?? '', autocomplete: 'off', placeholder: 'https://', inputmode: 'url' });
+  const notes = h('textarea', { rows: '3' }, existing?.notes ?? '');
+  const gen = h('button', { type: 'button', class: 'link', onclick: () => (password.value = generatePassword()) }, '새로 만들기');
+  const submit = h('button', { class: 'primary', type: 'submit' }, '저장');
+
+  show(
+    h('header', { class: 'top' }, h('h1', {}, existing ? '고치기' : '추가')),
+    h('form', {
+      onsubmit: async (ev) => {
+        ev.preventDefault();
+        const input: EntryInput = {
+          title: title.value.trim(),
+          username: username.value.trim(),
+          password: password.value,
+          url: url.value.trim(),
+          notes: notes.value,
+        };
+        const done = busy(submit, '저장 중…');
+        try {
+          const id = existing ? (updateEntry(db!, existing.id, input), existing.id) : addEntry(db!, input);
+          await persist();
+          renderDetail(id);
+        } finally {
+          done();
+        }
+      },
+    },
+      field('제목', title),
+      field('아이디', username),
+      h('label', { class: 'field' }, h('span', { class: 'label' }, '암호 ', gen), password),
+      field('주소', url, '자동 채우기와 검색에 써요.'),
+      field('메모', notes),
+      h('div', { class: 'actions' }, submit, h('button', { type: 'button', class: 'ghost', onclick: () => (existing ? renderDetail(existing.id) : renderList()) }, '취소')),
+    ),
+  );
+  if (!existing) title.focus();
+}
+
+// --- 시작 ---
+
+async function start(): Promise<void> {
+  stored = await loadStored();
+  if (stored) renderUnlock();
+  else renderWelcome();
+}
+
+export function mount(el: HTMLElement): void {
+  root = el;
+  setupAutoLock();
+  void start();
+}

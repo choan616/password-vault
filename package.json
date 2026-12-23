@@ -3,6 +3,9 @@
   "version": "1.0.0",
   "description": "서버에 저장하지 않는 개인 암호 관리 앱 (KeePass 형식)",
   "scripts": {
+    "dev": "vite --host",
+    "build": "vite build",
+    "preview": "vite preview",
     "test": "vitest run",
     "typecheck": "tsc"
   },
