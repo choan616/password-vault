@@ -94,7 +94,7 @@ async function persist(): Promise<void> {
 
 function renderWelcome(): void {
   show(
-    h('header', { class: 'top' }, h('h1', {}, 'My Passholder')),
+    h('header', { class: 'top' }, h('h1', {}, 'My Keyholder')),
     h('p', { class: 'lead' }, '암호를 이 기기 안에만, KeePass 형식 파일로 보관해요. 서버로는 아무것도 보내지 않아요.'),
     h('div', { class: 'actions' },
       h('button', { class: 'primary', onclick: renderCreate }, '새 보관함 만들기'),
@@ -314,7 +314,7 @@ function renderUnlock(): void {
     bioBox.replaceChildren(bioButton);
   });
   show(
-    h('header', { class: 'top' }, h('h1', {}, 'My Passholder'), h('span', { class: 'sub' }, '잠겨 있어요')),
+    h('header', { class: 'top' }, h('h1', {}, 'My Keyholder'), h('span', { class: 'sub' }, '잠겨 있어요')),
     bioBox,
     h('form', {
       onsubmit: async (e) => {
