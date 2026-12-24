@@ -30,3 +30,4 @@
 - 12-24 디자인(choan 결정 "이걸로 입히기"): 캔버스 시안 C 밤 흑연 큰 글자 + 1Password식 구성(아래 탐색 막대·즐겨찾기). 바탕 #151413, 글자 #ece7df, 호박색 #e0a84a. 글꼴 Manrope(영문)·Gothic A1(한글)을 구글 폰트에서 받아 src/web/fonts에 담음(OFL, 실행 중 외부 요청 없음, 브라우저는 쓰는 한글 조각만 읽음). 항목 첫 글자 표시는 choan이 빼라고 함. 즐겨찾기는 KeePass 태그 favorite(KeePassXC에서도 보임). 점검 탭은 자리만, 기능은 다음. 밝은 화면 모드는 없앰(시안이 어두운 화면).
 - 12-24 업데이트 감지(choan 요청): 빌드 때 커밋 앞 7자리를 앱에 넣고 version.json으로도 냄. 앱 시작과 화면에 다시 나올 때 version.json(cache no-store)을 받아 다르면 위에 알림 막대. 웹앱은 새로 고침 버튼, 확장은 Actions 내려받기 링크(확장은 저절로 안 바뀌어서). 확장은 choan616.github.io만 host_permissions로 읽음. 로컬 빌드(dev)는 확인 안 함.
 - 12-24 버튼 색 톤 다운(choan): 채운 버튼만 #b8935a, 호박색 #e0a84a는 글자·탭 포인트에 그대로.
+- 12-24 한글 글꼴 Gothic A1 → Pretendard(choan "한글 폰트는 조금 어색해. 프리텐더드 폰트가 좋을 것 같아", 설치 허락). jsDelivr는 이 환경에서 막혀 npm pretendard 1.3.9(OFL-1.1, devDependency)의 가변 글꼴 동적 조각 CSS를 main.ts에서 가져와 Vite가 함께 묶음. 영문은 Manrope 유지.
