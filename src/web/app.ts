@@ -14,6 +14,7 @@ import {
   openVault,
   removeEntry,
   saveVault,
+  setFavorite,
   updateEntry,
   vaultName,
   type EntryInput,
@@ -24,6 +25,7 @@ import { field, h } from './dom';
 import { encodeEntryForQr, receiveEntryFromQr, vaultFingerprint, DEFAULT_MAX_AGE_MS } from '../core/transfer';
 import { qrImage, startScanner, stopCamera } from './qr';
 import { fillTab, getActiveTab, isExtension, type FillResult } from './platform';
+import { icon, type IconName } from './icons';
 import { biometricAvailable, biometricEnabled, disableBiometric, enableBiometric, getBioRecord, unlockWithBiometric } from './biometric';
 
 const AUTO_LOCK_MS = 3 * 60 * 1000;
@@ -94,7 +96,7 @@ async function persist(): Promise<void> {
 
 function renderWelcome(): void {
   show(
-    h('header', { class: 'top' }, h('h1', {}, 'My Keyholder')),
+    brand('서버 없이 이 기기에만 두는 암호 보관함'),
     h('p', { class: 'lead' }, '암호를 이 기기 안에만, KeePass 형식 파일로 보관해요. 서버로는 아무것도 보내지 않아요.'),
     h('div', { class: 'actions' },
       h('button', { class: 'primary', onclick: renderCreate }, '새 보관함 만들기'),
@@ -314,7 +316,7 @@ function renderUnlock(): void {
     bioBox.replaceChildren(bioButton);
   });
   show(
-    h('header', { class: 'top' }, h('h1', {}, 'My Keyholder'), h('span', { class: 'sub' }, '잠겨 있어요')),
+    brand('잠겨 있어요'),
     bioBox,
     h('form', {
       onsubmit: async (e) => {
@@ -484,46 +486,98 @@ function host(url: string): string {
   }
 }
 
-function renderList(query = ''): void {
-  if (!db) return lock();
-  const search = h('input', { type: 'search', placeholder: '검색', value: query, autocomplete: 'off' });
-  const list = h('ul', { class: 'entries' });
-  const fill = (): void => {
-    const q = search.value.trim().toLowerCase();
-    const items = listEntries(db!)
-      .filter((e) => !q || [e.title, e.username, e.url].some((v) => v.toLowerCase().includes(q)))
-      .sort((a, b) => a.title.localeCompare(b.title, 'ko'));
-    list.replaceChildren(
-      ...(items.length
-        ? items.map((e) =>
-            h('li', {}, h('button', { class: 'row', onclick: () => renderDetail(e.id) },
-              h('span', { class: 'title' }, e.title || '(제목 없음)'),
-              h('span', { class: 'meta' }, [e.username, e.url && host(e.url)].filter(Boolean).join(' · ')),
-            )),
-          )
-        : [h('li', { class: 'empty' }, q ? '맞는 항목이 없어요.' : '아직 항목이 없어요. 아래 추가로 첫 암호를 넣어 보세요.')]),
-    );
-  };
-  search.addEventListener('input', fill);
-  fill();
+type Tab = 'home' | 'search' | 'check' | 'settings';
 
+// 아래 탐색 막대: 홈·검색·점검·설정
+function nav(active: Tab): HTMLElement {
+  const item = (tab: Tab, label: string, name: IconName, go: () => void): HTMLElement =>
+    h('button', { type: 'button', 'aria-current': tab === active ? 'page' : undefined, onclick: go }, icon(name, 22), label);
+  return h('nav', { class: 'nav', 'aria-label': '주 메뉴' },
+    item('home', '홈', 'home', () => renderList()),
+    item('search', '검색', 'search', () => renderSearch()),
+    item('check', '점검', 'check', renderCheck),
+    item('settings', '설정', 'settings', () => void renderMenu()),
+  );
+}
+
+function brand(sub: string, right?: HTMLElement | null): HTMLElement {
+  return h('header', { class: 'brand' },
+    h('div', { class: 'brand-top' }, h('span', { class: 'brand-my' }, 'MY'), right ?? null),
+    h('h1', {}, 'Keyholder'),
+    h('span', { class: 'sub' }, sub),
+  );
+}
+
+function entryRows(items: EntryView[], empty: string): HTMLElement {
+  return h('ul', { class: 'entries' },
+    ...(items.length
+      ? items.map((e) =>
+          h('li', {},
+            h('button', { class: 'row', onclick: () => renderDetail(e.id) },
+              h('span', { class: 'title' }, e.title || '(제목 없음)'),
+              h('span', { class: 'meta' }, [e.url && host(e.url), e.username].filter(Boolean).join(' · ')),
+            ),
+            h('button', { class: 'copy', 'aria-label': `${e.title || '이 항목'} 암호 복사`, onclick: () => copy(getPassword(db!, e.id), '암호') }, icon('copy', 18)),
+          ),
+        )
+      : [h('li', { class: 'empty' }, empty)]),
+  );
+}
+
+function sortedEntries(): EntryView[] {
+  return listEntries(db!).sort((a, b) => a.title.localeCompare(b.title, 'ko'));
+}
+
+function renderList(): void {
+  if (!db) return lock();
+  const items = sortedEntries();
+  const favorites = items.filter((e) => e.favorite);
   const needsBackup = !stored?.exportedAt || stored.savedAt > stored.exportedAt;
   show(
-    h('header', { class: 'top' },
-      h('h1', {}, vaultName(db)),
-      h('button', { class: 'ghost small', onclick: lock }, '잠그기'),
-    ),
+    brand('열려 있어요 · 3분 뒤 자동 잠금', h('button', { class: 'ghost small', onclick: lock }, '잠그기')),
     needsBackup
       ? h('p', { class: 'warn' }, '바뀐 내용을 아직 파일로 내보내지 않았어요. 이 기기 저장소가 지워질 수 있어서 백업 파일이 필요해요. ',
           h('button', { class: 'link', onclick: exportFile }, '지금 내보내기'))
       : null,
     siteSection(),
-    search,
-    list,
-    h('div', { class: 'actions sticky' },
-      h('button', { class: 'primary', onclick: () => renderEdit() }, '추가'),
-      h('button', { class: 'ghost', onclick: renderMenu }, '더 보기'),
+    favorites.length
+      ? h('section', { class: 'section' },
+          h('div', { class: 'section-head' }, h('span', { class: 'section-label' }, '즐겨찾기')),
+          entryRows(favorites, ''),
+        )
+      : null,
+    h('section', { class: 'section' },
+      h('div', { class: 'section-head' },
+        h('span', { class: 'section-label' }, `전체 ${items.length}개`),
+        h('button', { class: 'text', onclick: () => renderEdit() }, '+ 새 항목'),
+      ),
+      entryRows(items, '아직 항목이 없어요. + 새 항목으로 첫 암호를 넣어 보세요.'),
     ),
+    nav('home'),
+  );
+}
+
+function renderSearch(query = ''): void {
+  if (!db) return lock();
+  const search = h('input', { type: 'search', placeholder: '사이트나 아이디', value: query, autocomplete: 'off', 'aria-label': '찾기' });
+  const results = h('div', {});
+  const fill = (): void => {
+    const q = search.value.trim().toLowerCase();
+    const items = q ? sortedEntries().filter((e) => [e.title, e.username, e.url].some((v) => v.toLowerCase().includes(q))) : [];
+    results.replaceChildren(q ? entryRows(items, '맞는 항목이 없어요.') : h('p', { class: 'hint' }, '사이트 이름, 주소, 아이디로 찾을 수 있어요.'));
+  };
+  search.addEventListener('input', fill);
+  fill();
+  show(h('header', { class: 'top' }, h('h1', {}, '검색')), search, results, nav('search'));
+  search.focus();
+}
+
+function renderCheck(): void {
+  if (!db) return lock();
+  show(
+    h('header', { class: 'top' }, h('h1', {}, '점검')),
+    h('p', { class: 'lead' }, '약하거나 여러 곳에 같이 쓰는 암호를 이 기기 안에서 찾아 주는 자리예요. 아직 만드는 중이에요.'),
+    nav('check'),
   );
 }
 
@@ -531,7 +585,7 @@ async function renderMenu(): Promise<void> {
   if (!db) return lock();
   const print = await vaultFingerprint(db);
   show(
-    h('header', { class: 'top' }, h('h1', {}, '더 보기')),
+    h('header', { class: 'top' }, h('h1', {}, '설정')),
     h('div', { class: 'stack' },
       isExtension ? null : h('button', { class: 'ghost', onclick: renderReceive }, 'QR로 암호 받기'),
       (await biometricAvailable())
@@ -542,10 +596,10 @@ async function renderMenu(): Promise<void> {
       h('button', { class: 'ghost', onclick: exportFile }, '보관함 파일 내보내기'),
       mergeButton(),
       importButton('보관함 파일 가져오기(지금 보관함을 바꿔요)'),
-      h('button', { class: 'ghost', onclick: () => renderList() }, '목록으로'),
     ),
     h('p', { class: 'hint' }, `이 보관함 지문: `, h('strong', { class: 'mono' }, print), '. QR을 주고받는 두 기기의 지문이 같아야 해요.'),
     h('p', { class: 'hint' }, '내보낸 파일은 KeePassXC나 KeePassium에서도 열려요. 파일은 잠겨 있어서 메신저나 케이블로 옮겨도 마스터 암호 없이는 못 열어요.'),
+    nav('settings'),
   );
 }
 
@@ -590,6 +644,12 @@ function renderDetail(id: string): void {
       h('button', { class: isExtension ? 'ghost' : 'primary', onclick: () => copy(getPassword(db!, id), '암호') }, '암호 복사'),
       e.username ? h('button', { class: 'ghost', onclick: () => copy(e.username, '아이디') }, '아이디 복사') : null,
       e.url ? h('a', { class: 'button ghost', href: e.url.includes('://') ? e.url : `https://${e.url}`, target: '_blank', rel: 'noopener noreferrer' }, '사이트 열기') : null,
+      h('button', { class: 'ghost', onclick: async () => {
+        setFavorite(db!, id, !e.favorite);
+        await persist();
+        toast(e.favorite ? '즐겨찾기에서 뺐어요.' : '즐겨찾기에 넣었어요.');
+        renderDetail(id);
+      } }, e.favorite ? '즐겨찾기에서 빼기' : '즐겨찾기에 넣기'),
       h('button', { class: 'ghost', onclick: () => renderSend(id) }, 'QR로 보내기'),
       h('button', { class: 'ghost', onclick: () => renderEdit(e) }, '고치기'),
       h('button', { class: 'danger', onclick: async () => {
