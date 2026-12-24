@@ -43,3 +43,4 @@
 - 12-24 ZIP 받기·OTP 보존(choan "고치기"): ZIP은 새 의존성 없이 직접 읽음(끝 목록 → 로컬 헤더 → 저장/deflate는 DecompressionStream('deflate-raw'), 사파리 16.4+·크롬 103+). 이름에 password가 든 CSV 우선, __MACOSX 제외, 암호 걸린 ZIP·다른 압축 방식은 파일 앱에서 풀라고 안내. 압축 푼 내용은 메모리에서만 쓰고 저장 안 함. OTPAuth는 KeePassXC처럼 보호된 사용자 칸 'otp'에 otpauth:// 주소 그대로 넣음(KeePassXC·KeePassium에서 코드로 보일 것으로 기대, 앱 안 OTP 표시는 아직 없음).
 - 12-24 골라서 가져오기(choan "가져오기 전에 골라서 저장할 수 있으면 좋겠네"): 미리보기에 모든 항목을 체크 상자로 보여 주고(기존 5개 미리보기 대신), 보관함에 같은 호스트·아이디·암호가 있는 항목은 '이미 있음'으로 처음부터 체크 해제. 모두 고르기/빼기 버튼. 넣을 때도 기존 중복 건너뛰기는 그대로.
 - 12-24 긴 제목 레이아웃(choan 신고: 가져온 '사이트 주소 (아이디)' 꼴의 긴 제목이 화면을 가로로 밀고 목록 버튼이 세로로 찌그러짐): .top h1 min-width 0 + overflow-wrap anywhere, 머리 버튼 flex none·nowrap, 머리는 위쪽 정렬, 목록 제목도 overflow-wrap anywhere.
+- 12-24 화면 제목 크기(choan "폰트를 더 줄여도 돼", 긴 제목 고친 뒤): 화면 제목 h1 30px→22px, 확장 24px→20px. 로고(.brand h1)는 그대로.
