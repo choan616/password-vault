@@ -24,6 +24,7 @@ import { field, h } from './dom';
 import { encodeEntryForQr, receiveEntryFromQr, vaultFingerprint, DEFAULT_MAX_AGE_MS } from '../core/transfer';
 import { qrImage, startScanner, stopCamera } from './qr';
 import { fillTab, getActiveTab, isExtension, type FillResult } from './platform';
+import { biometricAvailable, biometricEnabled, disableBiometric, enableBiometric, getBioRecord, unlockWithBiometric } from './biometric';
 
 const AUTO_LOCK_MS = 3 * 60 * 1000;
 const CLIPBOARD_CLEAR_MS = 30 * 1000;
@@ -170,6 +171,7 @@ function renderImportUnlock(bytes: ArrayBuffer, fileName: string): void {
         try {
           const opened = await openVault(bytes, pw.value);
           ensureTransferKey(opened);
+          await disableBiometric();
           db = opened;
           await saveStored(await saveVault(opened), Date.now());
           stored = await loadStored();
@@ -279,8 +281,41 @@ function renderUnlock(): void {
   const pw = h('input', { type: 'password', autocomplete: 'current-password' });
   const error = h('p', { class: 'error', role: 'alert' });
   const submit = h('button', { class: 'primary', type: 'submit' }, '열기');
+  const bioBox = h('div', { class: 'stack bio' });
+  void getBioRecord().then((record) => {
+    if (!record) return;
+    const bioButton = h('button', { class: 'primary', type: 'button' }, '지문·Face ID로 열기');
+    bioButton.addEventListener('click', async () => {
+      if (!stored) return start();
+      error.textContent = '';
+      const done = busy(bioButton, '확인 중…');
+      try {
+        // 클릭 직후 바로 생체 인증을 불러야 사파리가 허용한다.
+        const password = await unlockWithBiometric(record);
+        try {
+          db = await openVault(stored.bytes, password);
+        } catch {
+          // 보관함을 바꿨거나 마스터 암호를 바꾼 뒤라 저장한 암호가 맞지 않는 경우
+          await disableBiometric();
+          error.textContent = '저장해 둔 지문 열기 정보가 지금 보관함과 맞지 않아 껐어요. 마스터 암호로 열고 다시 켜 주세요.';
+          bioButton.remove();
+          return;
+        }
+        failedAttempts = 0;
+        touch();
+        renderList();
+      } catch (err) {
+        const name = (err as Error).name;
+        error.textContent = name === 'NotAllowedError' ? '생체 인증이 취소됐어요. 다시 누르거나 마스터 암호로 열어 주세요.' : `지문으로 열지 못했어요(${(err as Error).message}).`;
+      } finally {
+        done();
+      }
+    });
+    bioBox.replaceChildren(bioButton);
+  });
   show(
     h('header', { class: 'top' }, h('h1', {}, '금고'), h('span', { class: 'sub' }, '잠겨 있어요')),
+    bioBox,
     h('form', {
       onsubmit: async (e) => {
         e.preventDefault();
@@ -387,6 +422,58 @@ function siteSection(): HTMLElement | null {
   return box;
 }
 
+// --- 지문 열기 켜기 ---
+
+function renderBioEnable(): void {
+  if (!db) return lock();
+  const pw = h('input', { type: 'password', autocomplete: 'off' });
+  const error = h('p', { class: 'error', role: 'alert' });
+  const check = h('button', { class: 'primary', type: 'submit' }, '확인');
+  const form = h('form', {
+    onsubmit: async (e) => {
+      e.preventDefault();
+      if (!stored) return;
+      const done = busy(check, '확인 중…');
+      try {
+        await openVault(stored.bytes, pw.value);
+      } catch (err) {
+        error.textContent = describeOpenError(err).message;
+        return;
+      } finally {
+        done();
+      }
+      // 암호 확인(시간이 걸림)과 생체 인증 등록을 나눠야, 등록 버튼을 누른 바로 그때 패스키를 만들 수 있다.
+      const password = pw.value;
+      const enroll = h('button', { class: 'primary', type: 'button' }, '지문·Face ID 등록하기');
+      enroll.addEventListener('click', async () => {
+        const doneEnroll = busy(enroll, '등록 중…');
+        try {
+          await enableBiometric(password);
+          toast('이제 지문·Face ID로 열 수 있어요.');
+          renderList();
+        } catch (err) {
+          const name = (err as Error).name;
+          error.textContent = name === 'NotAllowedError' ? '등록이 취소됐어요. 다시 눌러 주세요.' : (err as Error).message;
+        } finally {
+          doneEnroll();
+        }
+      });
+      form.replaceWith(h('div', { class: 'stack' }, h('p', { class: 'hint' }, '마스터 암호가 맞아요. 아래 버튼을 누르면 기기 생체 인증 창이 떠요.'), enroll, error));
+    },
+  },
+    field('마스터 암호', pw, '확인한 뒤 이 기기의 생체 인증에 묶어 저장해요.'),
+    error,
+    h('div', { class: 'actions' }, check, h('button', { type: 'button', class: 'ghost', onclick: () => renderList() }, '취소')),
+  );
+  show(
+    h('header', { class: 'top' }, h('h1', {}, '지문으로 열기')),
+    h('p', { class: 'lead' }, '마스터 암호를 이 기기에 저장하되, 지문·Face ID로만 풀리는 열쇠로 잠가 둬요. 보관함을 다른 파일로 바꾸면 자동으로 꺼져요.'),
+    h('p', { class: 'hint' }, '이 열쇠(패스키)는 아이폰에서는 iCloud 키체인에, 윈도우에서는 Windows Hello에 저장돼요. 패스키만으로는 보관함을 열 수 없고, 이 기기에 저장한 잠긴 암호와 함께 있어야 해요.'),
+    form,
+  );
+  pw.focus();
+}
+
 // --- 목록 ---
 
 function host(url: string): string {
@@ -447,6 +534,11 @@ async function renderMenu(): Promise<void> {
     h('header', { class: 'top' }, h('h1', {}, '더 보기')),
     h('div', { class: 'stack' },
       isExtension ? null : h('button', { class: 'ghost', onclick: renderReceive }, 'QR로 암호 받기'),
+      (await biometricAvailable())
+        ? (await biometricEnabled())
+          ? h('button', { class: 'ghost', onclick: async () => { await disableBiometric(); toast('지문 열기를 껐어요.'); void renderMenu(); } }, '지문·Face ID로 열기 끄기')
+          : h('button', { class: 'ghost', onclick: renderBioEnable }, '지문·Face ID로 열기 켜기')
+        : null,
       h('button', { class: 'ghost', onclick: exportFile }, '보관함 파일 내보내기'),
       mergeButton(),
       importButton('보관함 파일 가져오기(지금 보관함을 바꿔요)'),

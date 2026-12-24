@@ -49,6 +49,28 @@ export async function markExported(): Promise<void> {
 
 export async function clearStored(): Promise<void> {
   await tx('readwrite', (s) => s.delete(KEY));
+  await clearBio();
+}
+
+// 지문 열기용 기록. 마스터 암호는 패스키 PRF로 만든 키로 암호화돼 있다.
+export interface BioRecord {
+  credentialId: ArrayBuffer;
+  salt: ArrayBuffer;
+  iv: ArrayBuffer;
+  cipher: ArrayBuffer;
+}
+const BIO_KEY = 'bio';
+
+export async function loadBio(): Promise<BioRecord | undefined> {
+  return tx('readonly', (s) => s.get(BIO_KEY) as IDBRequest<BioRecord | undefined>);
+}
+
+export async function saveBio(record: BioRecord): Promise<void> {
+  await tx('readwrite', (s) => s.put(record, BIO_KEY));
+}
+
+export async function clearBio(): Promise<void> {
+  await tx('readwrite', (s) => s.delete(BIO_KEY));
 }
 
 // 저장소가 지워지지 않게 브라우저에 요청한다. 거절돼도 앱은 동작한다.
