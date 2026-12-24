@@ -47,6 +47,10 @@ export async function markExported(): Promise<void> {
   await tx('readwrite', (s) => s.put(value, KEY));
 }
 
+export async function clearStored(): Promise<void> {
+  await tx('readwrite', (s) => s.delete(KEY));
+}
+
 // 저장소가 지워지지 않게 브라우저에 요청한다. 거절돼도 앱은 동작한다.
 export async function requestPersist(): Promise<boolean> {
   try {

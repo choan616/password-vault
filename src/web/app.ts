@@ -16,7 +16,7 @@ import {
   type EntryInput,
   type EntryView,
 } from '../core/vault';
-import { loadStored, markExported, requestPersist, saveStored, type StoredVault } from './storage';
+import { clearStored, loadStored, markExported, requestPersist, saveStored, type StoredVault } from './storage';
 import { field, h } from './dom';
 import { encodeEntryForQr, receiveEntryFromQr, vaultFingerprint, DEFAULT_MAX_AGE_MS } from '../core/transfer';
 import { qrImage, startScanner, stopCamera } from './qr';
@@ -100,8 +100,9 @@ function renderWelcome(): void {
 
 function renderCreate(): void {
   const name = h('input', { type: 'text', value: '내 보관함', autocomplete: 'off' });
-  const pw = h('input', { type: 'password', autocomplete: 'new-password' });
-  const pw2 = h('input', { type: 'password', autocomplete: 'new-password' });
+  // 마스터 암호는 직접 외워야 하고 클라우드 암호 관리자에 들어가면 안 되므로 자동 완성·추천을 끈다.
+  const pw = h('input', { type: 'password', autocomplete: 'off', 'data-1p-ignore': 'true' });
+  const pw2 = h('input', { type: 'password', autocomplete: 'off', 'data-1p-ignore': 'true' });
   const agree = h('input', { type: 'checkbox' });
   const error = h('p', { class: 'error', role: 'alert' });
   const submit = h('button', { class: 'primary', type: 'submit' }, '만들기');
@@ -129,7 +130,7 @@ function renderCreate(): void {
     },
   },
     field('보관함 이름', name),
-    field('마스터 암호', pw, '12자 이상. 이 기기 밖으로 나가지 않아요.'),
+    field('마스터 암호', pw, '12자 이상. 직접 정해서 외워 주세요. 사파리가 강력한 암호를 추천해도 쓰지 마세요.'),
     field('마스터 암호 확인', pw2),
     h('label', { class: 'check' }, agree, h('span', {}, '마스터 암호를 잊으면 저를 포함해 아무도 되살릴 수 없다는 걸 이해했어요.')),
     error,
@@ -245,8 +246,34 @@ function renderUnlock(): void {
       error,
       h('div', { class: 'actions' }, submit),
     ),
+    h('p', { class: 'hint' }, '마스터 암호를 잊었다면 되살릴 방법은 없어요. 백업 파일이 있다면 ',
+      h('button', { class: 'link', onclick: renderReset }, '이 기기 보관함 지우기'), ' 뒤 다시 가져올 수 있어요.'),
   );
   pw.focus();
+}
+
+function renderReset(): void {
+  const confirmInput = h('input', { type: 'text', autocomplete: 'off', placeholder: '지우기' });
+  const error = h('p', { class: 'error', role: 'alert' });
+  show(
+    h('header', { class: 'top' }, h('h1', {}, '보관함 지우기')),
+    h('p', { class: 'warn' }, '이 기기에 저장된 보관함을 지워요. 내보낸 백업 파일이 없으면 안의 암호는 다시 볼 수 없어요. 다른 기기나 백업 파일에 있는 보관함은 그대로예요.'),
+    h('form', {
+      onsubmit: async (e) => {
+        e.preventDefault();
+        if (confirmInput.value.trim() !== '지우기') return void (error.textContent = "확인 칸에 '지우기'라고 적어 주세요.");
+        await clearStored();
+        stored = undefined;
+        db = null;
+        toast('이 기기의 보관함을 지웠어요.');
+        renderWelcome();
+      },
+    },
+      field("확인을 위해 '지우기'라고 적어 주세요", confirmInput),
+      error,
+      h('div', { class: 'actions' }, h('button', { class: 'danger', type: 'submit' }, '지우기'), h('button', { type: 'button', class: 'ghost', onclick: renderUnlock }, '취소')),
+    ),
+  );
 }
 
 // --- 목록 ---
