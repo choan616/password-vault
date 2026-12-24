@@ -770,6 +770,25 @@ async function start(): Promise<void> {
   else renderWelcome();
 }
 
+// --- 키보드 ---
+
+// 아이폰은 키보드가 올라오면 보이는 영역만 줄고 화면이 밀린다. 그동안 아래 막대를 숨기고,
+// 키보드가 내려가면 한 화면에 다 들어가는 페이지는 맨 위로 되돌린다.
+function watchKeyboard(): void {
+  const vv = window.visualViewport;
+  if (!vv) return;
+  vv.addEventListener('resize', () => {
+    document.body.classList.toggle('keyboard', window.innerHeight - vv.height > 150);
+  });
+  document.addEventListener('focusout', () => {
+    setTimeout(() => {
+      const el = document.activeElement;
+      const typing = el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement;
+      if (!typing && document.documentElement.scrollHeight <= window.innerHeight + 1) window.scrollTo(0, 0);
+    }, 100);
+  });
+}
+
 // --- 새 버전 알림 ---
 
 let updateShown = false;
@@ -791,6 +810,7 @@ export function mount(el: HTMLElement): void {
   setupAutoLock();
   void start();
   void checkForUpdate();
+  watchKeyboard();
   // 홈 화면 앱은 닫지 않고 오래 켜 두기 쉬워서, 다시 화면에 나올 때마다 확인한다.
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') void checkForUpdate();
