@@ -94,7 +94,7 @@ async function persist(): Promise<void> {
 
 function renderWelcome(): void {
   show(
-    h('header', { class: 'top' }, h('h1', {}, '금고')),
+    h('header', { class: 'top' }, h('h1', {}, 'My Passholder')),
     h('p', { class: 'lead' }, '암호를 이 기기 안에만, KeePass 형식 파일로 보관해요. 서버로는 아무것도 보내지 않아요.'),
     h('div', { class: 'actions' },
       h('button', { class: 'primary', onclick: renderCreate }, '새 보관함 만들기'),
@@ -314,7 +314,7 @@ function renderUnlock(): void {
     bioBox.replaceChildren(bioButton);
   });
   show(
-    h('header', { class: 'top' }, h('h1', {}, '금고'), h('span', { class: 'sub' }, '잠겨 있어요')),
+    h('header', { class: 'top' }, h('h1', {}, 'My Passholder'), h('span', { class: 'sub' }, '잠겨 있어요')),
     bioBox,
     h('form', {
       onsubmit: async (e) => {
@@ -619,7 +619,7 @@ async function renderSend(id: string): Promise<void> {
   const minutes = Math.round(DEFAULT_MAX_AGE_MS / 60000);
   show(
     h('header', { class: 'top' }, h('h1', {}, 'QR로 보내기'), h('button', { class: 'ghost small', onclick: () => renderDetail(id) }, '닫기')),
-    h('p', { class: 'lead' }, `'${e.title || '(제목 없음)'}' 항목이에요. 다른 기기에서 금고를 열고 'QR로 암호 받기'로 찍어 주세요.`),
+    h('p', { class: 'lead' }, `'${e.title || '(제목 없음)'}' 항목이에요. 다른 기기에서 앱을 열고 'QR로 암호 받기'로 찍어 주세요.`),
     img,
     error ? h('p', { class: 'error' }, error) : null,
     h('p', { class: 'hint' }, `보관함 지문 `, h('strong', { class: 'mono' }, await vaultFingerprint(db)), `. 받는 기기의 지문도 같아야 해요. 이 QR은 ${minutes}분 동안만 받을 수 있어요.`),

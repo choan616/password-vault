@@ -67,8 +67,8 @@ export async function enableBiometric(masterPassword: string): Promise<void> {
   const salt = random(32);
   const cred = await navigator.credentials.create({
     publicKey: {
-      rp: { name: '금고', id: location.hostname },
-      user: { id: random(16), name: '금고 보관함', displayName: '금고' },
+      rp: { name: 'My Passholder', id: location.hostname },
+      user: { id: random(16), name: 'My Passholder 보관함', displayName: 'My Passholder' },
       challenge: random(32),
       pubKeyCredParams: [
         { type: 'public-key', alg: -7 },

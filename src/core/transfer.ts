@@ -72,7 +72,7 @@ export async function decodeEntryFromQr(
 ): Promise<EntryInput> {
   if (!text.startsWith(PREFIX)) throw new Error('이 앱의 QR이 아님');
   const [senderPrint, body] = text.slice(PREFIX.length).split(':');
-  if (!body) throw new Error('예전 형식이거나 손상된 QR(보내는 쪽 금고를 새로 고침해 주세요)');
+  if (!body) throw new Error('예전 형식이거나 손상된 QR(보내는 쪽 앱을 새로 고침해 주세요)');
   const myPrint = await vaultFingerprint(db);
   if (senderPrint !== myPrint) {
     throw new Error(`다른 보관함의 QR(보낸 쪽 지문 ${senderPrint}, 이 기기 지문 ${myPrint})`);

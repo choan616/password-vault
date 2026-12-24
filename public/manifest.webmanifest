@@ -1,6 +1,6 @@
 {
-  "name": "금고",
-  "short_name": "금고",
+  "name": "My Passholder",
+  "short_name": "Passholder",
   "description": "서버에 저장하지 않는 개인 암호 관리 앱",
   "start_url": "./",
   "scope": "./",
