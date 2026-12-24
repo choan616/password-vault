@@ -1,13 +1,14 @@
 {
   "name": "password-vault",
   "version": "1.0.0",
-  "description": "서버에 저장하지 않는 개인 암호 관리 앱 (KeePass 형식)",
+  "description": "\uc11c\ubc84\uc5d0 \uc800\uc7a5\ud558\uc9c0 \uc54a\ub294 \uac1c\uc778 \uc554\ud638 \uad00\ub9ac \uc571 (KeePass \ud615\uc2dd)",
   "scripts": {
     "dev": "vite --host",
     "build": "vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "typecheck": "tsc"
+    "typecheck": "tsc",
+    "build:ext": "vite build --config vite.ext.config.ts"
   },
   "keywords": [],
   "author": "",

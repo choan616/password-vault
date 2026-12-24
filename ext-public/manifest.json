@@ -1,0 +1,12 @@
+{
+  "manifest_version": 3,
+  "name": "금고",
+  "description": "서버에 저장하지 않는 개인 암호 관리 앱(KeePass 형식). 지금 사이트의 로그인 칸을 채워요.",
+  "version": "0.1.0",
+  "action": { "default_popup": "popup.html", "default_title": "금고" },
+  "icons": { "192": "icon-192.png", "512": "icon-512.png" },
+  "permissions": ["activeTab", "scripting"],
+  "content_security_policy": {
+    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'"
+  }
+}

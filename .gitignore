@@ -2,3 +2,4 @@ node_modules/
 dist/
 *.kdbx
 .env
+dist-ext/

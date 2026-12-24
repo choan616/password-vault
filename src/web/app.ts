@@ -3,6 +3,7 @@ import type { Kdbx } from 'kdbxweb';
 import {
   addEntry,
   createVault,
+  findByUrl,
   describeOpenError,
   mergeVaultFile,
   DifferentVaultError,
@@ -22,6 +23,7 @@ import { clearStored, loadStored, markExported, requestPersist, saveStored, type
 import { field, h } from './dom';
 import { encodeEntryForQr, receiveEntryFromQr, vaultFingerprint, DEFAULT_MAX_AGE_MS } from '../core/transfer';
 import { qrImage, startScanner, stopCamera } from './qr';
+import { fillTab, getActiveTab, isExtension, type FillResult } from './platform';
 
 const AUTO_LOCK_MS = 3 * 60 * 1000;
 const CLIPBOARD_CLEAR_MS = 30 * 1000;
@@ -338,6 +340,53 @@ function renderReset(): void {
   );
 }
 
+// --- 확장: 지금 사이트에 채우기 ---
+
+const FILL_MESSAGES: Record<FillResult, string> = {
+  filled: '아이디와 암호를 채웠어요.',
+  'filled-password-only': '암호만 채웠어요. 아이디 칸을 찾지 못했어요.',
+  'username-only': '아이디를 채웠어요. 다음 화면에서 다시 눌러 암호를 채워 주세요.',
+  'no-field': '이 페이지에서 로그인 칸을 찾지 못했어요.',
+};
+
+async function fillCurrentSite(id: string): Promise<void> {
+  if (!db) return lock();
+  const tab = await getActiveTab();
+  // 채우기 직전에 지금 탭 주소를 다시 확인한다. 저장한 주소와 맞지 않으면 절대 넣지 않는다.
+  if (!tab || !tab.url.startsWith('https://') || !findByUrl(db, tab.url).some((e) => e.id === id)) {
+    toast('지금 탭 주소가 저장한 주소와 맞지 않아 채우지 않았어요.');
+    return;
+  }
+  const entry = listEntries(db).find((e) => e.id === id)!;
+  try {
+    toast(FILL_MESSAGES[await fillTab(tab, entry.username, getPassword(db, id))]);
+    window.close();
+  } catch {
+    toast('이 페이지에는 채울 수 없어요(크롬 설정 화면 등).');
+  }
+}
+
+function siteSection(): HTMLElement | null {
+  if (!isExtension || !db) return null;
+  const box = h('section', { class: 'site' });
+  void getActiveTab().then((tab) => {
+    if (!tab || !db) return;
+    const matches = tab.url.startsWith('https://') ? findByUrl(db, tab.url) : [];
+    box.replaceChildren(
+      h('p', { class: 'label' }, `지금 사이트 · ${host(tab.url)}`),
+      ...(matches.length
+        ? matches.map((e) =>
+            h('div', { class: 'site-row' },
+              h('span', {}, h('span', { class: 'title' }, e.title || '(제목 없음)'), ' ', h('span', { class: 'meta' }, e.username)),
+              h('button', { class: 'primary small', onclick: () => fillCurrentSite(e.id) }, '채우기'),
+            ),
+          )
+        : [h('p', { class: 'hint' }, '이 사이트 주소로 저장한 항목이 없어요.')]),
+    );
+  });
+  return box;
+}
+
 // --- 목록 ---
 
 function host(url: string): string {
@@ -381,6 +430,7 @@ function renderList(query = ''): void {
       ? h('p', { class: 'warn' }, '바뀐 내용을 아직 파일로 내보내지 않았어요. 이 기기 저장소가 지워질 수 있어서 백업 파일이 필요해요. ',
           h('button', { class: 'link', onclick: exportFile }, '지금 내보내기'))
       : null,
+    siteSection(),
     search,
     list,
     h('div', { class: 'actions sticky' },
@@ -396,7 +446,7 @@ async function renderMenu(): Promise<void> {
   show(
     h('header', { class: 'top' }, h('h1', {}, '더 보기')),
     h('div', { class: 'stack' },
-      h('button', { class: 'ghost', onclick: renderReceive }, 'QR로 암호 받기'),
+      isExtension ? null : h('button', { class: 'ghost', onclick: renderReceive }, 'QR로 암호 받기'),
       h('button', { class: 'ghost', onclick: exportFile }, '보관함 파일 내보내기'),
       mergeButton(),
       importButton('보관함 파일 가져오기(지금 보관함을 바꿔요)'),
@@ -444,7 +494,8 @@ function renderDetail(id: string): void {
     h('dl', { class: 'detail' }, ...rows.flatMap(([k, v]) => [h('dt', {}, k), h('dd', {}, v)]),
       e.notes ? h('dt', {}, '메모') : null, e.notes ? h('dd', { class: 'notes' }, e.notes) : null),
     h('div', { class: 'stack' },
-      h('button', { class: 'primary', onclick: () => copy(getPassword(db!, id), '암호') }, '암호 복사'),
+      isExtension ? h('button', { class: 'primary', onclick: () => fillCurrentSite(id) }, '이 페이지에 채우기') : null,
+      h('button', { class: isExtension ? 'ghost' : 'primary', onclick: () => copy(getPassword(db!, id), '암호') }, '암호 복사'),
       e.username ? h('button', { class: 'ghost', onclick: () => copy(e.username, '아이디') }, '아이디 복사') : null,
       e.url ? h('a', { class: 'button ghost', href: e.url.includes('://') ? e.url : `https://${e.url}`, target: '_blank', rel: 'noopener noreferrer' }, '사이트 열기') : null,
       h('button', { class: 'ghost', onclick: () => renderSend(id) }, 'QR로 보내기'),
