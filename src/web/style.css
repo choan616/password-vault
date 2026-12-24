@@ -124,3 +124,21 @@ body.ext .nav { position: fixed; }
 .site-row { display: flex; justify-content: space-between; align-items: center; gap: var(--space-s); padding: var(--space-s) 0; }
 /* 칸·버튼 밖 글자는 둥근 모서리만큼 들여 써서 칸 안 글자와 왼쪽 줄을 맞춘다 */
 .brand, .top, .label, .hint, .lead, .warn, .error, .check, .section-head, .row, .empty, .detail, .site-row, .update > span { padding-left: var(--inset); }
+
+/* 비상 시트: 화면에서는 종이처럼 보이고, 인쇄할 때는 시트만 흰 종이에 검은 글자로 나온다 */
+.sheet { background: #f4f1ea; color: #1b1a18; border-radius: var(--round); padding: var(--space-l); margin: 0 0 var(--space-l); }
+.sheet h2 { font-size: 22px; margin: 0 0 var(--space-s); }
+.sheet h3 { font-size: 15px; margin: var(--space-l) 0 var(--space-s); }
+.sheet ol { margin: 0; padding-left: 20px; font-size: 14px; line-height: 1.6; }
+.sheet-note { font-size: 13px; color: #55504a; margin: 0 0 var(--space-m); word-break: keep-all; }
+.sheet-field { display: flex; flex-direction: column; gap: var(--space-xs); margin: 0 0 var(--space-m); }
+.sheet-label { font-size: 12px; color: #6b655d; }
+.sheet-value { font-size: 15px; word-break: break-all; }
+.sheet-blank { border-bottom: 1px solid #1b1a18; height: 32px; }
+.sheet-blank.tall { border: 1px solid #1b1a18; border-radius: 8px; height: 72px; }
+@media print {
+  html, body { background: #fff !important; }
+  body * { visibility: hidden; }
+  .sheet, .sheet * { visibility: visible; }
+  .sheet { position: absolute; inset: 0 auto auto 0; width: 100%; background: #fff; border-radius: 0; padding: 0; margin: 0; }
+}

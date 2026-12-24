@@ -684,6 +684,44 @@ function renderCheck(): void {
   );
 }
 
+const APP_ADDRESS = 'https://choan616.github.io/password-vault/';
+
+// 마스터 암호를 잊을 때를 대비한 인쇄용 한 장. 마스터 암호는 화면에 넣지 않고 종이에 손으로 적는다.
+async function renderEmergencySheet(): Promise<void> {
+  if (!db) return lock();
+  const name = vaultName(db);
+  const today = new Date().toLocaleDateString('ko-KR', { year: 'numeric', month: 'long', day: 'numeric' });
+  const blank = (label: string, tall = false): HTMLElement =>
+    h('div', { class: 'sheet-field' }, h('span', { class: 'sheet-label' }, label), h('div', { class: tall ? 'sheet-blank tall' : 'sheet-blank' }));
+  const fact = (label: string, value: string): HTMLElement =>
+    h('div', { class: 'sheet-field' }, h('span', { class: 'sheet-label' }, label), h('span', { class: 'sheet-value' }, value));
+  show(
+    h('header', { class: 'top' }, h('h1', {}, '비상 시트')),
+    h('p', { class: 'lead' }, '인쇄한 뒤 마스터 암호를 손으로 적어 안전한 곳에 둬요. 화면에는 마스터 암호를 넣지 않아요.'),
+    h('section', { class: 'sheet' },
+      h('h2', {}, 'My Keyholder 비상 시트'),
+      h('p', { class: 'sheet-note' }, '마스터 암호를 잊었을 때 보관함을 여는 종이예요. 다른 사람에게 보여 주지 말고, 사진으로 찍어 두지 마세요.'),
+      fact('만든 날', today),
+      fact('보관함 이름', name),
+      fact('보관함 지문', await vaultFingerprint(db)),
+      fact('앱 주소', APP_ADDRESS),
+      blank('마스터 암호 (손으로 적기)', true),
+      blank('백업 파일을 둔 곳'),
+      h('h3', {}, '여는 순서'),
+      h('ol', {},
+        h('li', {}, '앱 주소를 열어요. 앱을 쓸 수 없으면 KeePassXC(PC)나 KeePassium(아이폰)을 설치해요.'),
+        h('li', {}, `백업 파일(${name}.kdbx)을 가져와요.`),
+        h('li', {}, '이 종이에 적은 마스터 암호를 넣어요.'),
+      ),
+      h('p', { class: 'sheet-note' }, '이 종이와 백업 파일은 서로 다른 곳에 둬요. 둘을 함께 가진 사람은 보관함을 열 수 있어요. 마스터 암호를 바꾸면 새로 인쇄해요.'),
+    ),
+    h('div', { class: 'actions' },
+      h('button', { class: 'primary', onclick: () => window.print() }, '인쇄하기'),
+      h('button', { class: 'ghost', onclick: () => void renderMenu() }, '설정으로'),
+    ),
+  );
+}
+
 async function renderMenu(): Promise<void> {
   if (!db) return lock();
   const print = await vaultFingerprint(db);
@@ -700,6 +738,7 @@ async function renderMenu(): Promise<void> {
       mergeButton(),
       csvButton(),
       importButton('보관함 파일 가져오기(지금 보관함을 바꿔요)'),
+      h('button', { class: 'ghost', onclick: () => void renderEmergencySheet() }, '비상 시트 만들기'),
     ),
     h('p', { class: 'hint' }, `이 보관함 지문: `, h('strong', { class: 'mono' }, print), '. QR을 주고받는 두 기기의 지문이 같아야 해요.'),
     h('p', { class: 'hint' }, '내보낸 파일은 KeePassXC나 KeePassium에서도 열려요. 파일은 잠겨 있어서 메신저나 케이블로 옮겨도 마스터 암호 없이는 못 열어요.'),
