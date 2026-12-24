@@ -26,6 +26,7 @@ import { encodeEntryForQr, receiveEntryFromQr, vaultFingerprint, DEFAULT_MAX_AGE
 import { qrImage, startScanner, stopCamera } from './qr';
 import { fillTab, getActiveTab, isExtension, type FillResult } from './platform';
 import { icon, type IconName } from './icons';
+import { EXTENSION_DOWNLOAD_URL, hasNewVersion } from './update';
 import { biometricAvailable, biometricEnabled, disableBiometric, enableBiometric, getBioRecord, unlockWithBiometric } from './biometric';
 
 const AUTO_LOCK_MS = 3 * 60 * 1000;
@@ -769,8 +770,29 @@ async function start(): Promise<void> {
   else renderWelcome();
 }
 
+// --- 새 버전 알림 ---
+
+let updateShown = false;
+
+async function checkForUpdate(): Promise<void> {
+  if (updateShown || !(await hasNewVersion())) return;
+  updateShown = true;
+  const bar = h('div', { class: 'update', role: 'status' },
+    h('span', {}, isExtension ? '새 확장 버전이 있어요.' : '새 버전이 있어요.'),
+    isExtension
+      ? h('a', { class: 'button small primary', href: EXTENSION_DOWNLOAD_URL, target: '_blank', rel: 'noopener noreferrer' }, '내려받기')
+      : h('button', { class: 'small primary', onclick: () => location.reload() }, '새로 고침'),
+  );
+  document.body.prepend(bar);
+}
+
 export function mount(el: HTMLElement): void {
   root = el;
   setupAutoLock();
   void start();
+  void checkForUpdate();
+  // 홈 화면 앱은 닫지 않고 오래 켜 두기 쉬워서, 다시 화면에 나올 때마다 확인한다.
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') void checkForUpdate();
+  });
 }
