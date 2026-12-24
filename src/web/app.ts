@@ -4,6 +4,8 @@ import {
   addEntry,
   createVault,
   describeOpenError,
+  mergeVaultFile,
+  DifferentVaultError,
   ensureTransferKey,
   generatePassword,
   getPassword,
@@ -227,6 +229,48 @@ async function exportFile(): Promise<void> {
   }
 }
 
+function mergeButton(): HTMLElement {
+  const input = h('input', { type: 'file', accept: '.kdbx,application/octet-stream', class: 'hidden' });
+  input.addEventListener('change', async () => {
+    const file = input.files?.[0];
+    if (file) renderMerge(await file.arrayBuffer(), file.name);
+  });
+  return h('label', { class: 'button ghost' }, '다른 기기 파일 합치기', input);
+}
+
+function renderMerge(bytes: ArrayBuffer, fileName: string): void {
+  if (!db) return lock();
+  const pw = h('input', { type: 'password', autocomplete: 'off' });
+  const error = h('p', { class: 'error', role: 'alert' });
+  const submit = h('button', { class: 'primary', type: 'submit' }, '합치기');
+  show(
+    h('header', { class: 'top' }, h('h1', {}, '파일 합치기')),
+    h('p', { class: 'lead' }, fileName),
+    h('p', { class: 'hint' }, '다른 기기에서 내보낸 같은 보관함 파일의 바뀐 내용을 이 기기에 합쳐요. 지금 항목은 지우지 않아요. 같은 항목을 양쪽에서 고쳤으면 나중에 고친 쪽이 남아요.'),
+    h('form', {
+      onsubmit: async (e) => {
+        e.preventDefault();
+        const done = busy(submit, '합치는 중…');
+        try {
+          const { before, after } = await mergeVaultFile(db!, bytes, pw.value);
+          await persist();
+          toast(`합쳤어요. 항목 ${before}개 → ${after}개.`);
+          renderList();
+        } catch (err) {
+          error.textContent = err instanceof DifferentVaultError ? err.message : describeOpenError(err).message;
+        } finally {
+          done();
+        }
+      },
+    },
+      field('그 파일의 마스터 암호', pw),
+      error,
+      h('div', { class: 'actions' }, submit, h('button', { type: 'button', class: 'ghost', onclick: () => renderList() }, '취소')),
+    ),
+  );
+  pw.focus();
+}
+
 // --- 잠금 해제 ---
 
 function renderUnlock(): void {
@@ -354,6 +398,7 @@ async function renderMenu(): Promise<void> {
     h('div', { class: 'stack' },
       h('button', { class: 'ghost', onclick: renderReceive }, 'QR로 암호 받기'),
       h('button', { class: 'ghost', onclick: exportFile }, '보관함 파일 내보내기'),
+      mergeButton(),
       importButton('보관함 파일 가져오기(지금 보관함을 바꿔요)'),
       h('button', { class: 'ghost', onclick: () => renderList() }, '목록으로'),
     ),
