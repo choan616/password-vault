@@ -100,14 +100,25 @@ function hostOf(url: string): string {
   }
 }
 
+const dupKey = (url: string, username: string, password: string): string => `${hostOf(url) || url}\u0000${username}\u0000${password}`;
+
+function existingKeys(db: kdbxweb.Kdbx): Set<string> {
+  return new Set(listEntries(db).map((e) => dupKey(e.url, e.username, getPassword(db, e.id))));
+}
+
+// 미리보기에서 처음부터 빼 둘 항목: 보관함에 이미 같은 주소·아이디·암호가 있는 것
+export function markExisting(db: kdbxweb.Kdbx, entries: EntryInput[]): boolean[] {
+  const existing = existingKeys(db);
+  return entries.map((e) => existing.has(dupKey(e.url, e.username, e.password)));
+}
+
 // 이미 같은 주소·아이디·암호가 있는 항목은 건너뛴다(같은 파일을 두 번 가져와도 겹치지 않게).
 export function importEntries(db: kdbxweb.Kdbx, entries: EntryInput[]): { added: number; duplicates: number } {
-  const key = (url: string, username: string, password: string): string => `${hostOf(url) || url}\u0000${username}\u0000${password}`;
-  const existing = new Set(listEntries(db).map((e) => key(e.url, e.username, getPassword(db, e.id))));
+  const existing = existingKeys(db);
   let added = 0;
   let duplicates = 0;
   for (const e of entries) {
-    const k = key(e.url, e.username, e.password);
+    const k = dupKey(e.url, e.username, e.password);
     if (existing.has(k)) {
       duplicates++;
       continue;

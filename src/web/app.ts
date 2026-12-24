@@ -30,7 +30,7 @@ import { encodeEntryForQr, receiveEntryFromQr, vaultFingerprint, DEFAULT_MAX_AGE
 import { qrImage, startScanner, stopCamera } from './qr';
 import { fillTab, getActiveTab, isExtension, type FillResult } from './platform';
 import { icon, type IconName } from './icons';
-import { importEntries, readPasswordCsv } from '../core/csv-import';
+import { importEntries, markExisting, readPasswordCsv } from '../core/csv-import';
 import { isZip, readCsvFromZip } from '../core/zip';
 import { EXTENSION_DOWNLOAD_URL, hasNewVersion } from './update';
 import { biometricAvailable, biometricEnabled, disableBiometric, enableBiometric, getBioRecord, unlockWithBiometric } from './biometric';
@@ -286,11 +286,28 @@ function renderCsvImport(text: string, fileName: string, zipError?: string): voi
     return;
   }
   const { entries, skippedNoPassword } = parsed;
-  const submit = h('button', { class: 'primary', disabled: entries.length === 0 }, `${entries.length}개 가져오기`);
+  // 항목마다 체크 상자를 두고 고른 것만 넣는다. 보관함에 이미 있는 항목은 처음부터 빼 둔다.
+  const existing = markExisting(db, entries);
+  const boxes = entries.map((_, i) => h('input', { type: 'checkbox', checked: !existing[i] }));
+  const submit = h('button', { class: 'primary' });
+  const toggle = h('button', { class: 'ghost', type: 'button' });
+  const refresh = (): void => {
+    const n = boxes.filter((b) => b.checked).length;
+    submit.textContent = `${n}개 가져오기`;
+    submit.disabled = n === 0;
+    toggle.textContent = n === entries.length ? '모두 빼기' : '모두 고르기';
+  };
+  boxes.forEach((b) => b.addEventListener('change', refresh));
+  toggle.addEventListener('click', () => {
+    const on = boxes.some((b) => !b.checked);
+    boxes.forEach((b) => (b.checked = on));
+    refresh();
+  });
+  refresh();
   submit.addEventListener('click', async () => {
     const done = busy(submit, '가져오는 중…');
     try {
-      const { added, duplicates } = importEntries(db!, entries);
+      const { added, duplicates } = importEntries(db!, entries.filter((_, i) => boxes[i].checked));
       await persist();
       toast(duplicates ? `${added}개를 넣었어요. 이미 있던 ${duplicates}개는 건너뛰었어요.` : `${added}개를 넣었어요.`);
       renderList();
@@ -298,20 +315,24 @@ function renderCsvImport(text: string, fileName: string, zipError?: string): voi
       done();
     }
   });
-  const preview = entries.slice(0, 5);
   const otpCount = entries.filter((e) => e.otp).length;
+  const existingCount = existing.filter(Boolean).length;
   show(
     h('header', { class: 'top' }, h('h1', {}, 'CSV 가져오기')),
     h('p', { class: 'lead' }, `${fileName}에서 암호 ${entries.length}개를 찾았어요.${skippedNoPassword ? ` 암호가 없는 ${skippedNoPassword}줄은 뺐어요.` : ''}${otpCount ? ` 2단계 인증 비밀 ${otpCount}개도 함께 옮겨요.` : ''}`),
-    h('ul', { class: 'entries' },
-      ...preview.map((e) => h('li', {}, h('div', { class: 'row' },
-        h('span', { class: 'title' }, e.title),
-        h('span', { class: 'meta' }, [e.url && host(e.url), e.username].filter(Boolean).join(' · ')),
+    h('p', { class: 'hint' }, `넣을 항목만 체크해 주세요.${existingCount ? ` 보관함에 이미 있는 ${existingCount}개는 빼 두었어요.` : ''}`),
+    entries.length > 1 ? h('div', { class: 'actions' }, toggle) : null,
+    h('ul', { class: 'entries pick' },
+      ...entries.map((e, i) => h('li', {}, h('label', {},
+        boxes[i],
+        h('span', { class: 'row' },
+          h('span', { class: 'title' }, e.title),
+          h('span', { class: 'meta' }, [existing[i] && '이미 있음', e.url && host(e.url), e.username].filter(Boolean).join(' · ')),
+        ),
       ))),
-      entries.length > preview.length ? h('li', { class: 'empty' }, `그 밖에 ${entries.length - preview.length}개`) : null,
     ),
     h('p', { class: 'warn' }, 'CSV·ZIP 파일에는 암호가 그대로 적혀 있어요. 가져온 뒤에는 그 파일을 지우고, 휴지통도 비워 주세요.'),
-    h('p', { class: 'hint' }, '같은 주소·아이디·암호가 이미 있는 항목은 건너뛰어요. 가져온 암호의 바꾼 날은 오늘로 기록돼요.'),
+    h('p', { class: 'hint' }, '가져온 암호의 바꾼 날은 오늘로 기록돼요.'),
     h('div', { class: 'actions' }, submit, h('button', { class: 'ghost', onclick: () => void renderMenu() }, '취소')),
   );
 }

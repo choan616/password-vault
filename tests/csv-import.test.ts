@@ -1,6 +1,6 @@
 // 다른 앱에서 내보낸 CSV 읽기와 보관함으로 옮기기를 확인하는 테스트
 import { describe, expect, it } from 'vitest';
-import { importEntries, parseCsv, readPasswordCsv } from '../src/core/csv-import';
+import { importEntries, markExisting, parseCsv, readPasswordCsv } from '../src/core/csv-import';
 import { createVault, getPassword, listEntries, type KdfOptions } from '../src/core/vault';
 
 const FAST: KdfOptions = { memoryKiB: 1024, iterations: 2, parallelism: 1 };
@@ -53,5 +53,14 @@ describe('csv import', () => {
     const list = listEntries(db);
     expect(list).toHaveLength(2);
     expect(getPassword(db, list.find((e) => e.title === 'A')!.id)).toBe('pw1');
+  });
+
+  it('미리보기에서 보관함에 이미 있는 항목을 표시하고, 고른 항목만 넣는다', () => {
+    const db = createVault('master-pw', 'v', FAST);
+    const { entries } = readPasswordCsv('name,url,username,password\nA,https://a.com,me,pw1\nB,https://b.com,me,pw2\nC,https://c.com,me,pw3\n');
+    importEntries(db, [entries[0]]);
+    expect(markExisting(db, entries)).toEqual([true, false, false]);
+    expect(importEntries(db, [entries[2]])).toEqual({ added: 1, duplicates: 0 });
+    expect(listEntries(db).map((e) => e.title).sort()).toEqual(['A', 'C']);
   });
 });
