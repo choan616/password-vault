@@ -5,6 +5,11 @@ import { installArgon2 } from './argon2';
 installArgon2();
 
 export const TRANSFER_KEY_FIELD = 'pv.transferKey';
+// 암호를 마지막으로 바꾼 때(항목별)와 바꿀 주기(보관함 전체). KeePass 사용자 데이터에 저장해 파일과 함께 다닌다.
+export const PASSWORD_CHANGED_FIELD = 'pv.passwordChanged';
+export const ROTATE_DAYS_FIELD = 'pv.rotateDays';
+export const DEFAULT_ROTATE_DAYS = 180;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 export interface KdfOptions {
   memoryKiB: number;
@@ -30,6 +35,7 @@ export interface EntryView {
   url: string;
   notes: string;
   favorite: boolean;
+  passwordChangedAt: number;
 }
 
 // 즐겨찾기는 KeePass 태그로 저장해 KeePassXC 등에서도 보인다.
@@ -124,17 +130,62 @@ function writeFields(entry: kdbxweb.KdbxEntry, input: Partial<EntryInput>): void
   if (input.notes !== undefined) entry.fields.set('Notes', input.notes);
 }
 
+function markPasswordChanged(entry: kdbxweb.KdbxEntry, when: Date): void {
+  if (!entry.customData) entry.customData = new Map();
+  entry.customData.set(PASSWORD_CHANGED_FIELD, { value: when.toISOString(), lastModified: when });
+}
+
 export function addEntry(db: kdbxweb.Kdbx, input: EntryInput): string {
   const entry = db.createEntry(db.getDefaultGroup());
   writeFields(entry, input);
+  markPasswordChanged(entry, new Date());
   return entry.uuid.id;
 }
 
 export function updateEntry(db: kdbxweb.Kdbx, id: string, input: Partial<EntryInput>): void {
   const entry = findEntry(db, id);
+  const passwordChanged = input.password !== undefined && input.password !== text(entry.fields.get('Password'));
   entry.pushHistory();
   writeFields(entry, input);
   entry.times.update();
+  if (passwordChanged) markPasswordChanged(entry, new Date());
+}
+
+// 기록이 없는 항목(다른 앱에서 만든 항목 등)은 KeePass 변경 이력에서 지금 암호가 처음 쓰인 때를 찾는다.
+function passwordChangedAt(entry: kdbxweb.KdbxEntry): number {
+  const saved = entry.customData?.get(PASSWORD_CHANGED_FIELD)?.value;
+  const parsed = saved ? Date.parse(saved) : NaN;
+  if (!Number.isNaN(parsed)) return parsed;
+  const current = text(entry.fields.get('Password'));
+  const history = entry.history;
+  for (let i = history.length - 1; i >= 0; i--) {
+    if (text(history[i].fields.get('Password')) !== current) {
+      const next = history[i + 1] ?? entry;
+      return (next.times.lastModTime ?? entry.times.creationTime ?? new Date()).getTime();
+    }
+  }
+  return (entry.times.creationTime ?? new Date()).getTime();
+}
+
+export function getRotateDays(db: kdbxweb.Kdbx): number {
+  const days = Number(db.meta.customData.get(ROTATE_DAYS_FIELD)?.value);
+  return Number.isInteger(days) && days > 0 ? days : DEFAULT_ROTATE_DAYS;
+}
+
+export function setRotateDays(db: kdbxweb.Kdbx, days: number): void {
+  db.meta.customData.set(ROTATE_DAYS_FIELD, { value: String(days), lastModified: new Date() });
+}
+
+export function passwordAgeDays(e: EntryView, now = Date.now()): number {
+  return Math.floor((now - e.passwordChangedAt) / DAY_MS);
+}
+
+// 바꿀 때가 된 항목: 주기보다 오래된 암호, 오래된 순서
+export function dueForChange(db: kdbxweb.Kdbx, now = Date.now()): EntryView[] {
+  const days = getRotateDays(db);
+  return listEntries(db)
+    .filter((e) => passwordAgeDays(e, now) >= days)
+    .sort((a, b) => a.passwordChangedAt - b.passwordChangedAt);
 }
 
 export function setFavorite(db: kdbxweb.Kdbx, id: string, on: boolean): void {
@@ -156,6 +207,7 @@ function view(entry: kdbxweb.KdbxEntry): EntryView {
     url: text(entry.fields.get('URL')),
     notes: text(entry.fields.get('Notes')),
     favorite: entry.tags.includes(FAVORITE_TAG),
+    passwordChangedAt: passwordChangedAt(entry),
   };
 }
 

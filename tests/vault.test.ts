@@ -19,6 +19,12 @@ import {
   DifferentVaultError,
   setFavorite,
   FAVORITE_TAG,
+  dueForChange,
+  getRotateDays,
+  setRotateDays,
+  passwordAgeDays,
+  PASSWORD_CHANGED_FIELD,
+  DEFAULT_ROTATE_DAYS,
   type KdfOptions,
 } from '../src/core/vault';
 
@@ -90,6 +96,57 @@ describe('vault', () => {
     expect(listEntries(reopened)[0].favorite).toBe(true);
     setFavorite(reopened, id, false);
     expect(listEntries(reopened)[0].favorite).toBe(false);
+  });
+
+  it('암호를 바꾼 때를 기록하고, 다른 칸을 고치거나 즐겨찾기는 기록을 바꾸지 않는다', () => {
+    const db = createVault('master-pw', 'v', FAST);
+    const before = Date.now();
+    const id = addEntry(db, sample);
+    const first = listEntries(db)[0].passwordChangedAt;
+    expect(first).toBeGreaterThanOrEqual(before);
+    const entry = db.getDefaultGroup().entries[0];
+    entry.customData!.set(PASSWORD_CHANGED_FIELD, { value: '2020-01-01T00:00:00.000Z' });
+    updateEntry(db, id, { notes: '메모', password: sample.password });
+    setFavorite(db, id, true);
+    expect(listEntries(db)[0].passwordChangedAt).toBe(Date.parse('2020-01-01T00:00:00.000Z'));
+    updateEntry(db, id, { password: 'new-pw' });
+    expect(listEntries(db)[0].passwordChangedAt).toBeGreaterThanOrEqual(before);
+  });
+
+  it('기록이 없는 항목은 변경 이력에서 지금 암호를 쓰기 시작한 때를 찾는다', () => {
+    const db = createVault('master-pw', 'v', FAST);
+    const entry = db.createEntry(db.getDefaultGroup());
+    entry.fields.set('Password', kdbxweb.ProtectedValue.fromString('old'));
+    entry.times.creationTime = new Date('2021-01-01T00:00:00Z');
+    entry.pushHistory();
+    entry.history[0].times.lastModTime = new Date('2021-01-01T00:00:00Z');
+    entry.fields.set('Password', kdbxweb.ProtectedValue.fromString('new'));
+    entry.times.lastModTime = new Date('2022-06-01T00:00:00Z');
+    entry.pushHistory();
+    entry.history[1].times.lastModTime = new Date('2022-06-01T00:00:00Z');
+    entry.fields.set('Notes', '메모만 고침');
+    entry.times.lastModTime = new Date('2023-03-01T00:00:00Z');
+    expect(listEntries(db)[0].passwordChangedAt).toBe(Date.parse('2022-06-01T00:00:00Z'));
+  });
+
+  it('주기보다 오래된 암호만 오래된 순서로 고르고, 주기는 파일에 남는다', async () => {
+    const db = createVault('master-pw', 'v', FAST);
+    expect(getRotateDays(db)).toBe(DEFAULT_ROTATE_DAYS);
+    const a = addEntry(db, { ...sample, title: 'A' });
+    const b = addEntry(db, { ...sample, title: 'B' });
+    addEntry(db, { ...sample, title: 'C' });
+    const set = (id: string, iso: string): void => {
+      db.getDefaultGroup().entries.find((e) => e.uuid.id === id)!.customData!.set(PASSWORD_CHANGED_FIELD, { value: iso });
+    };
+    set(a, '2026-06-01T00:00:00Z');
+    set(b, '2026-01-01T00:00:00Z');
+    const now = Date.parse('2026-12-24T00:00:00Z');
+    setRotateDays(db, 90);
+    expect(dueForChange(db, now).map((e) => e.title)).toEqual(['B', 'A']);
+    expect(passwordAgeDays(dueForChange(db, now)[0], now)).toBe(357);
+    const reopened = await openVault(await saveVault(db), 'master-pw');
+    expect(getRotateDays(reopened)).toBe(90);
+    expect(dueForChange(reopened, now).map((e) => e.title)).toEqual(['B', 'A']);
   });
 
   it('주소는 같은 호스트와 하위 도메인만 맞춘다', () => {
