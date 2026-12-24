@@ -1,4 +1,5 @@
 // 웹앱 진입점: 화면을 띄우고 오프라인용 서비스 워커를 등록
+import './fonts/fonts.css';
 import './style.css';
 import { mount } from './app';
 import { isExtension } from './platform';
