@@ -63,6 +63,26 @@ export async function openVault(data: ArrayBuffer, password: string): Promise<kd
   return kdbxweb.Kdbx.load(data, credentials(password));
 }
 
+export class DifferentVaultError extends Error {
+  constructor() {
+    super('다른 보관함에서 만든 파일이라 합칠 수 없어요.');
+  }
+}
+
+// 다른 기기에서 내보낸 같은 보관함 파일을 합친다. 양쪽에서 새로 만든 항목은 모두 남고,
+// 같은 항목을 양쪽에서 고쳤으면 나중에 고친 쪽이 남는다(KDBX 시간은 초 단위).
+export async function mergeVaultFile(
+  db: kdbxweb.Kdbx,
+  bytes: ArrayBuffer,
+  password: string,
+): Promise<{ before: number; after: number }> {
+  const remote = await openVault(bytes, password);
+  if (!db.getDefaultGroup().uuid.equals(remote.getDefaultGroup().uuid)) throw new DifferentVaultError();
+  const before = listEntries(db).length;
+  db.merge(remote);
+  return { before, after: listEntries(db).length };
+}
+
 // 여는 데 실패한 까닭을 사람이 읽을 문장으로. 틀린 암호와 다른 오류를 구분해야 원인을 찾을 수 있다.
 export function describeOpenError(err: unknown): { wrongPassword: boolean; message: string } {
   if (err instanceof kdbxweb.KdbxError && err.code === kdbxweb.Consts.ErrorCodes.InvalidKey) {

@@ -15,6 +15,8 @@ import {
   ensureTransferKey,
   generatePassword,
   describeOpenError,
+  mergeVaultFile,
+  DifferentVaultError,
   type KdfOptions,
 } from '../src/core/vault';
 
@@ -103,5 +105,29 @@ describe('vault', () => {
     expect(a).toHaveLength(24);
     expect(generatePassword(24)).not.toBe(a);
     expect(a).not.toMatch(/[0O1lI]/);
+  });
+
+  it('다른 기기 파일을 합치면 양쪽 새 항목이 남고 나중에 고친 쪽이 이긴다', async () => {
+    const pc = createVault('master-pw', 'v', FAST);
+    const shared = addEntry(pc, { ...sample, title: 'A' });
+    const toDelete = addEntry(pc, { ...sample, title: 'D' });
+    const phone = await openVault(await saveVault(pc), 'master-pw');
+    // KDBX 파일의 시간은 초 단위라 1초 넘게 기다려야 '나중'이 구분된다.
+    await new Promise((r) => setTimeout(r, 1100));
+    addEntry(pc, { ...sample, title: 'PC에서만' });
+    addEntry(phone, { ...sample, title: '아이폰에서만' });
+    updateEntry(phone, shared, { password: 'phone-new' });
+    removeEntry(phone, toDelete);
+    const result = await mergeVaultFile(pc, await saveVault(phone), 'master-pw');
+    const merged = await openVault(await saveVault(pc), 'master-pw');
+    expect(listEntries(merged).map((e) => e.title).sort()).toEqual(['A', 'PC에서만', '아이폰에서만'].sort());
+    expect(getPassword(merged, shared)).toBe('phone-new');
+    expect(result).toEqual({ before: 3, after: 3 });
+  }, 20000);
+
+  it('다른 보관함 파일은 합치지 않는다', async () => {
+    const pc = createVault('master-pw', 'v', FAST);
+    const other = await saveVault(createVault('master-pw', 'x', FAST));
+    await expect(mergeVaultFile(pc, other, 'master-pw')).rejects.toBeInstanceOf(DifferentVaultError);
   });
 });
