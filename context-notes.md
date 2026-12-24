@@ -31,3 +31,4 @@
 - 12-24 업데이트 감지(choan 요청): 빌드 때 커밋 앞 7자리를 앱에 넣고 version.json으로도 냄. 앱 시작과 화면에 다시 나올 때 version.json(cache no-store)을 받아 다르면 위에 알림 막대. 웹앱은 새로 고침 버튼, 확장은 Actions 내려받기 링크(확장은 저절로 안 바뀌어서). 확장은 choan616.github.io만 host_permissions로 읽음. 로컬 빌드(dev)는 확인 안 함.
 - 12-24 버튼 색 톤 다운(choan): 채운 버튼만 #b8935a, 호박색 #e0a84a는 글자·탭 포인트에 그대로.
 - 12-24 한글 글꼴 Gothic A1 → Pretendard(choan "한글 폰트는 조금 어색해. 프리텐더드 폰트가 좋을 것 같아", 설치 허락). jsDelivr는 이 환경에서 막혀 npm pretendard 1.3.9(OFL-1.1, devDependency)의 가변 글꼴 동적 조각 CSS를 main.ts에서 가져와 Vite가 함께 묶음. 영문은 Manrope 유지.
+- 12-24 여백·정렬(choan "너무 벌어지지 않도록 일정하게 변수로 여백", "라운드 크기만큼 좌측 여백"): 여백 단계 변수 --space-xs 4·s 8·sm 12·m 16·l 24·xl 32만 씀(섹션 사이 32, 묶음 사이 24). --round 22px(칸·복사 버튼 반지름), 칸 밖 글자(제목·라벨·안내·목록 글자 등)는 --inset(=--round)만큼 들여 써서 칸 안 글자와 왼쪽 줄 맞춤. 입력 칸 안쪽 여백도 --inset.
