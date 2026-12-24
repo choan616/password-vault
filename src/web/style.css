@@ -35,8 +35,11 @@ main { max-width: 560px; margin: 0 auto; padding: var(--space-xl) var(--space-l)
 main:has(> .nav) { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
 /* 키보드가 올라오면 아래 막대를 숨긴다(아이폰에서 키보드 위로 떠서 화면을 가린다) */
 body.keyboard .nav { display: none; }
-.top { display: flex; align-items: center; justify-content: space-between; gap: var(--space-sm); padding-top: var(--space-s); margin-bottom: var(--space-l); }
+.top { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-sm); padding-top: var(--space-s); margin-bottom: var(--space-l); }
 h1 { font-size: 30px; font-weight: 800; letter-spacing: -0.03em; line-height: 1.15; margin: 0; word-break: keep-all; }
+/* 가져온 긴 제목(공백 없는 주소 등)이 화면 밖으로 밀지 않게 줄을 바꾸고, 머리의 버튼은 줄어들지 않게 한다 */
+.top h1 { min-width: 0; overflow-wrap: anywhere; }
+.top > button { flex: none; white-space: nowrap; }
 .brand { display: flex; flex-direction: column; gap: var(--space-s); margin: var(--space-m) 0 var(--space-xl); }
 .brand-top { display: flex; align-items: center; justify-content: space-between; }
 .brand-my { font-size: 15px; font-weight: 700; color: var(--accent); letter-spacing: 3px; }
@@ -89,7 +92,7 @@ button:disabled { opacity: 0.5; }
 .entries { list-style: none; margin: 0; padding: 0; }
 .entries li { display: flex; align-items: center; gap: var(--space-sm); border-bottom: 1px solid var(--line); }
 .row { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-xs); border: 0; border-radius: 0; padding: var(--space-sm) 0; min-height: 0; text-align: left; font-weight: 400; }
-.row .title { font-size: 16px; }
+.row .title { font-size: 16px; max-width: 100%; overflow-wrap: anywhere; }
 .pick label { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--space-sm); padding-left: var(--inset); cursor: pointer; }
 .pick input { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
 .pick .row { padding-left: 0; }
