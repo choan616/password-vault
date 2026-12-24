@@ -31,6 +31,7 @@ import { qrImage, startScanner, stopCamera } from './qr';
 import { fillTab, getActiveTab, isExtension, type FillResult } from './platform';
 import { icon, type IconName } from './icons';
 import { importEntries, readPasswordCsv } from '../core/csv-import';
+import { isZip, readCsvFromZip } from '../core/zip';
 import { EXTENSION_DOWNLOAD_URL, hasNewVersion } from './update';
 import { biometricAvailable, biometricEnabled, disableBiometric, enableBiometric, getBioRecord, unlockWithBiometric } from './biometric';
 
@@ -251,20 +252,30 @@ function mergeButton(): HTMLElement {
 }
 
 function csvButton(): HTMLElement {
-  const input = h('input', { type: 'file', accept: '.csv,text/csv', class: 'hidden' });
+  const input = h('input', { type: 'file', accept: '.csv,text/csv,.zip,application/zip', class: 'hidden' });
   input.addEventListener('change', async () => {
     const file = input.files?.[0];
     input.value = '';
-    if (file) renderCsvImport(await file.text(), file.name);
+    if (!file) return;
+    const bytes = await file.arrayBuffer();
+    if (!isZip(bytes)) return renderCsvImport(new TextDecoder().decode(bytes), file.name);
+    // 아이폰 사파리 내보내기는 ZIP으로 온다. 안의 암호 CSV만 메모리에서 꺼내 읽는다.
+    try {
+      const csv = await readCsvFromZip(bytes);
+      renderCsvImport(csv.text, `${file.name} 안의 ${csv.name}`);
+    } catch (err) {
+      renderCsvImport('', file.name, (err as Error).message);
+    }
   });
-  return h('label', { class: 'button ghost' }, '다른 앱 암호 가져오기(CSV)', input);
+  return h('label', { class: 'button ghost' }, '다른 앱 암호 가져오기(CSV·ZIP)', input);
 }
 
 // 구글·애플 암호 등에서 내보낸 CSV를 미리 보고 보관함에 넣는다. CSV 내용은 저장하지 않는다.
-function renderCsvImport(text: string, fileName: string): void {
+function renderCsvImport(text: string, fileName: string, zipError?: string): void {
   if (!db) return lock();
   let parsed: ReturnType<typeof readPasswordCsv>;
   try {
+    if (zipError) throw new Error(zipError);
     parsed = readPasswordCsv(text);
   } catch (err) {
     show(
@@ -288,9 +299,10 @@ function renderCsvImport(text: string, fileName: string): void {
     }
   });
   const preview = entries.slice(0, 5);
+  const otpCount = entries.filter((e) => e.otp).length;
   show(
     h('header', { class: 'top' }, h('h1', {}, 'CSV 가져오기')),
-    h('p', { class: 'lead' }, `${fileName}에서 암호 ${entries.length}개를 찾았어요.${skippedNoPassword ? ` 암호가 없는 ${skippedNoPassword}줄은 뺐어요.` : ''}`),
+    h('p', { class: 'lead' }, `${fileName}에서 암호 ${entries.length}개를 찾았어요.${skippedNoPassword ? ` 암호가 없는 ${skippedNoPassword}줄은 뺐어요.` : ''}${otpCount ? ` 2단계 인증 비밀 ${otpCount}개도 함께 옮겨요.` : ''}`),
     h('ul', { class: 'entries' },
       ...preview.map((e) => h('li', {}, h('div', { class: 'row' },
         h('span', { class: 'title' }, e.title),
@@ -298,7 +310,7 @@ function renderCsvImport(text: string, fileName: string): void {
       ))),
       entries.length > preview.length ? h('li', { class: 'empty' }, `그 밖에 ${entries.length - preview.length}개`) : null,
     ),
-    h('p', { class: 'warn' }, 'CSV 파일에는 암호가 그대로 적혀 있어요. 가져온 뒤에는 그 파일을 지우고, 휴지통도 비워 주세요.'),
+    h('p', { class: 'warn' }, 'CSV·ZIP 파일에는 암호가 그대로 적혀 있어요. 가져온 뒤에는 그 파일을 지우고, 휴지통도 비워 주세요.'),
     h('p', { class: 'hint' }, '같은 주소·아이디·암호가 이미 있는 항목은 건너뛰어요. 가져온 암호의 바꾼 날은 오늘로 기록돼요.'),
     h('div', { class: 'actions' }, submit, h('button', { class: 'ghost', onclick: () => void renderMenu() }, '취소')),
   );
