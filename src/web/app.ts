@@ -186,26 +186,44 @@ function renderImportUnlock(bytes: ArrayBuffer, fileName: string): void {
   );
 }
 
+function download(file: File): void {
+  const url = URL.createObjectURL(file);
+  const a = h('a', { href: url, download: file.name });
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
+// 공유 창은 아이폰처럼 내려받기가 불편한 기기에서만 쓰고, PC는 바로 내려받는다.
+function preferShare(): boolean {
+  return matchMedia('(pointer: coarse)').matches && !!navigator.canShare;
+}
+
 async function exportFile(): Promise<void> {
   if (!db) return;
   const bytes = await saveVault(db);
   const name = `${vaultName(db)}.kdbx`;
   const file = new File([bytes], name, { type: 'application/octet-stream' });
   try {
-    if (navigator.canShare?.({ files: [file] })) {
-      await navigator.share({ files: [file], title: name });
+    if (preferShare() && navigator.canShare({ files: [file] })) {
+      try {
+        await navigator.share({ files: [file], title: name });
+      } catch (err) {
+        // 공유 창을 닫은 경우는 내보내지 않은 것으로 둔다.
+        if ((err as Error).name === 'AbortError') return;
+        // 암호 계산이 길어 공유 창 허용 시간이 지났거나 공유가 막힌 경우 내려받기로 바꾼다.
+        download(file);
+      }
     } else {
-      const url = URL.createObjectURL(file);
-      h('a', { href: url, download: name }).click();
-      setTimeout(() => URL.revokeObjectURL(url), 10_000);
+      download(file);
     }
     await markExported();
     stored = await loadStored();
-    toast('보관함 파일을 내보냈어요.');
+    toast(`${name} 파일을 내보냈어요.`);
     renderList();
   } catch (err) {
-    // 공유 창을 닫은 경우는 조용히 넘어간다.
-    if ((err as Error).name !== 'AbortError') toast('내보내지 못했어요.');
+    toast(`내보내지 못했어요(${(err as Error).name}: ${(err as Error).message}).`);
   }
 }
 
