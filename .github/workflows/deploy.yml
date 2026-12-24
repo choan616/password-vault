@@ -24,6 +24,12 @@ jobs:
       - run: npm test
       - run: npm run typecheck
       - run: npm run build
+      - run: npm run build:ext
+      # 크롬 확장 묶음: Actions 실행 화면에서 내려받아 '압축해제된 확장 프로그램 로드'로 설치
+      - uses: actions/upload-artifact@v4
+        with:
+          name: password-vault-extension
+          path: dist-ext
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist
