@@ -36,7 +36,7 @@ main:has(> .nav) { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
 /* 키보드가 올라오면 아래 막대를 숨긴다(아이폰에서 키보드 위로 떠서 화면을 가린다) */
 body.keyboard .nav { display: none; }
 .top { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-sm); padding-top: var(--space-s); margin-bottom: var(--space-l); }
-h1 { font-size: 30px; font-weight: 800; letter-spacing: -0.03em; line-height: 1.15; margin: 0; word-break: keep-all; }
+h1 { font-size: 22px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.25; margin: 0; word-break: keep-all; }
 /* 가져온 긴 제목(공백 없는 주소 등)이 화면 밖으로 밀지 않게 줄을 바꾸고, 머리의 버튼은 줄어들지 않게 한다 */
 .top h1 { min-width: 0; overflow-wrap: anywhere; }
 .top > button { flex: none; white-space: nowrap; }
@@ -124,7 +124,7 @@ body.ext main { padding: var(--space-m); }
 body.ext main:has(> .nav) { padding-bottom: 96px; }
 body.ext .brand { margin: var(--space-xs) 0 var(--space-l); }
 body.ext .brand h1 { font-size: 34px; }
-body.ext h1 { font-size: 24px; }
+body.ext h1 { font-size: 20px; }
 body.ext .nav { position: fixed; }
 .site { margin-bottom: var(--space-xl); padding-bottom: var(--space-sm); border-bottom: 1px solid var(--line-strong); }
 .site-row { display: flex; justify-content: space-between; align-items: center; gap: var(--space-s); padding: var(--space-s) 0; }
