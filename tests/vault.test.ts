@@ -14,6 +14,7 @@ import {
   getTransferKey,
   ensureTransferKey,
   generatePassword,
+  describeOpenError,
   type KdfOptions,
 } from '../src/core/vault';
 
@@ -41,9 +42,15 @@ describe('vault', () => {
     expect(kdbxweb.ByteUtils.bytesToBase64(uuid)).toBe(kdbxweb.Consts.KdfId.Argon2id);
   });
 
-  it('틀린 마스터 암호로는 열리지 않는다', async () => {
+  it('틀린 마스터 암호로는 열리지 않고, 틀린 암호로 알아본다', async () => {
     const bytes = await saveVault(createVault('master-pw', 'v', FAST));
-    await expect(openVault(bytes, 'wrong')).rejects.toThrow();
+    const err = await openVault(bytes, 'wrong').catch((e) => e);
+    expect(describeOpenError(err)).toMatchObject({ wrongPassword: true });
+  });
+
+  it('손상된 파일은 틀린 암호와 구분한다', async () => {
+    const err = await openVault(new Uint8Array([1, 2, 3, 4]).buffer, 'master-pw').catch((e) => e);
+    expect(describeOpenError(err).wrongPassword).toBe(false);
   });
 
   it('빈 마스터 암호는 거부한다', () => {

@@ -63,6 +63,15 @@ export async function openVault(data: ArrayBuffer, password: string): Promise<kd
   return kdbxweb.Kdbx.load(data, credentials(password));
 }
 
+// 여는 데 실패한 까닭을 사람이 읽을 문장으로. 틀린 암호와 다른 오류를 구분해야 원인을 찾을 수 있다.
+export function describeOpenError(err: unknown): { wrongPassword: boolean; message: string } {
+  if (err instanceof kdbxweb.KdbxError && err.code === kdbxweb.Consts.ErrorCodes.InvalidKey) {
+    return { wrongPassword: true, message: '마스터 암호가 맞지 않아요.' };
+  }
+  const detail = err instanceof kdbxweb.KdbxError ? `${err.code}${err.message ? `: ${err.message}` : ''}` : String((err as Error)?.message ?? err);
+  return { wrongPassword: false, message: `암호 문제가 아니라 다른 이유로 열지 못했어요(${detail}).` };
+}
+
 export async function saveVault(db: kdbxweb.Kdbx): Promise<ArrayBuffer> {
   return db.save();
 }

@@ -3,6 +3,7 @@ import type { Kdbx } from 'kdbxweb';
 import {
   addEntry,
   createVault,
+  describeOpenError,
   ensureTransferKey,
   generatePassword,
   getPassword,
@@ -170,8 +171,8 @@ function renderImportUnlock(bytes: ArrayBuffer, fileName: string): void {
           await requestPersist();
           touch();
           renderList();
-        } catch {
-          error.textContent = '마스터 암호가 맞지 않거나 KeePass 파일이 아니에요.';
+        } catch (err) {
+          error.textContent = describeOpenError(err).message;
         } finally {
           done();
         }
@@ -227,10 +228,13 @@ function renderUnlock(): void {
           failedAttempts = 0;
           touch();
           renderList();
-        } catch {
-          failedAttempts += 1;
-          if (failedAttempts >= 3) lockedUntil = Date.now() + 5000 * (failedAttempts - 2);
-          error.textContent = '마스터 암호가 맞지 않아요.';
+        } catch (err) {
+          const why = describeOpenError(err);
+          if (why.wrongPassword) {
+            failedAttempts += 1;
+            if (failedAttempts >= 3) lockedUntil = Date.now() + 5000 * (failedAttempts - 2);
+          }
+          error.textContent = why.message;
           pw.select();
         } finally {
           done();
