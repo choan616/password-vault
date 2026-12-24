@@ -49,6 +49,7 @@ const ALIASES: Record<keyof EntryInput, string[]> = {
   username: ['username', 'user name', 'login', 'login_username', 'user'],
   password: ['password', 'login_password'],
   notes: ['notes', 'note', 'extra', 'comments'],
+  otp: ['otpauth', 'otp', 'totp'],
 };
 
 export interface CsvImport {
@@ -61,7 +62,7 @@ export function readPasswordCsv(text: string): CsvImport {
   if (!header) throw new Error('빈 파일이에요.');
   const names = header.map((h) => h.trim().toLowerCase());
   const col = (key: keyof EntryInput): number => names.findIndex((n) => ALIASES[key].includes(n));
-  const idx = { title: col('title'), url: col('url'), username: col('username'), password: col('password'), notes: col('notes') };
+  const idx = { title: col('title'), url: col('url'), username: col('username'), password: col('password'), notes: col('notes'), otp: col('otp') };
   if (idx.password < 0) throw new Error('암호 열을 찾지 못했어요. 구글이나 애플 암호에서 내보낸 CSV인지 확인해 주세요.');
   const get = (r: string[], i: number): string => (i >= 0 ? (r[i] ?? '').trim() : '');
   let skippedNoPassword = 0;
@@ -73,12 +74,14 @@ export function readPasswordCsv(text: string): CsvImport {
       continue;
     }
     const url = get(r, idx.url);
+    const otp = get(r, idx.otp);
     entries.push({
       title: get(r, idx.title) || hostOf(url) || '(제목 없음)',
       url,
       username: get(r, idx.username),
       password,
       notes: get(r, idx.notes),
+      ...(otp ? { otp } : {}),
     });
   }
   return { entries, skippedNoPassword };

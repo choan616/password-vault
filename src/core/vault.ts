@@ -26,6 +26,8 @@ export interface EntryInput {
   password: string;
   url: string;
   notes: string;
+  // 2단계 인증 비밀(otpauth:// 주소). KeePassXC와 같은 'otp' 칸에 넣어 다른 KeePass 앱에서도 읽힌다.
+  otp?: string;
 }
 
 export interface EntryView {
@@ -128,6 +130,7 @@ function writeFields(entry: kdbxweb.KdbxEntry, input: Partial<EntryInput>): void
   if (input.password !== undefined) entry.fields.set('Password', kdbxweb.ProtectedValue.fromString(input.password));
   if (input.url !== undefined) entry.fields.set('URL', input.url);
   if (input.notes !== undefined) entry.fields.set('Notes', input.notes);
+  if (input.otp) entry.fields.set('otp', kdbxweb.ProtectedValue.fromString(input.otp));
 }
 
 function markPasswordChanged(entry: kdbxweb.KdbxEntry, when: Date): void {

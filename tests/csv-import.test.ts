@@ -25,6 +25,17 @@ describe('csv import', () => {
     expect(skippedNoPassword).toBe(1);
   });
 
+  it('애플 OTPAuth 열(2단계 인증 비밀)을 보관함 otp 칸에 남긴다', () => {
+    const otp = 'otpauth://totp/GitHub:me?secret=JBSWY3DPEHPK3PXP&issuer=GitHub';
+    const { entries } = readPasswordCsv(`Title,URL,Username,Password,Notes,OTPAuth\nGitHub,https://github.com/,me,pw,,${otp}\n`);
+    expect(entries[0].otp).toBe(otp);
+    const db = createVault('master-pw', 'v', FAST);
+    importEntries(db, entries);
+    const entry = [...db.getDefaultGroup().allEntries()][0];
+    const field = entry.fields.get('otp');
+    expect(typeof field === 'string' ? field : field?.getText()).toBe(otp);
+  });
+
   it('제목이 없으면 주소의 호스트를 제목으로 쓴다', () => {
     const { entries } = readPasswordCsv('url,username,password\nhttps://www.coupang.com/login,me,pw\n');
     expect(entries[0].title).toBe('www.coupang.com');
