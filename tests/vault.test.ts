@@ -17,6 +17,8 @@ import {
   describeOpenError,
   mergeVaultFile,
   DifferentVaultError,
+  setFavorite,
+  FAVORITE_TAG,
   type KdfOptions,
 } from '../src/core/vault';
 
@@ -74,6 +76,20 @@ describe('vault', () => {
     expect(listEntries(db)).toHaveLength(0);
     const reopened = await openVault(await saveVault(db), 'master-pw');
     expect(listEntries(reopened)).toHaveLength(0);
+  });
+
+  it('즐겨찾기는 KeePass 태그로 저장되고 다시 열어도 남는다', async () => {
+    const db = createVault('master-pw', 'v', FAST);
+    const id = addEntry(db, sample);
+    expect(listEntries(db)[0].favorite).toBe(false);
+    setFavorite(db, id, true);
+    setFavorite(db, id, true);
+    const reopened = await openVault(await saveVault(db), 'master-pw');
+    const entry = reopened.getDefaultGroup().entries[0];
+    expect(entry.tags.filter((t) => t === FAVORITE_TAG)).toHaveLength(1);
+    expect(listEntries(reopened)[0].favorite).toBe(true);
+    setFavorite(reopened, id, false);
+    expect(listEntries(reopened)[0].favorite).toBe(false);
   });
 
   it('주소는 같은 호스트와 하위 도메인만 맞춘다', () => {

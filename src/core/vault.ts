@@ -29,7 +29,11 @@ export interface EntryView {
   username: string;
   url: string;
   notes: string;
+  favorite: boolean;
 }
+
+// 즐겨찾기는 KeePass 태그로 저장해 KeePassXC 등에서도 보인다.
+export const FAVORITE_TAG = 'favorite';
 
 function credentials(password: string): kdbxweb.Credentials {
   return new kdbxweb.Credentials(kdbxweb.ProtectedValue.fromString(password));
@@ -133,6 +137,13 @@ export function updateEntry(db: kdbxweb.Kdbx, id: string, input: Partial<EntryIn
   entry.times.update();
 }
 
+export function setFavorite(db: kdbxweb.Kdbx, id: string, on: boolean): void {
+  const entry = findEntry(db, id);
+  const others = entry.tags.filter((t) => t !== FAVORITE_TAG);
+  entry.tags = on ? [...others, FAVORITE_TAG] : others;
+  entry.times.update();
+}
+
 export function removeEntry(db: kdbxweb.Kdbx, id: string): void {
   db.remove(findEntry(db, id));
 }
@@ -144,6 +155,7 @@ function view(entry: kdbxweb.KdbxEntry): EntryView {
     username: text(entry.fields.get('UserName')),
     url: text(entry.fields.get('URL')),
     notes: text(entry.fields.get('Notes')),
+    favorite: entry.tags.includes(FAVORITE_TAG),
   };
 }
 
