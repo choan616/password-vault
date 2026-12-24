@@ -15,6 +15,10 @@ import {
   removeEntry,
   saveVault,
   setFavorite,
+  dueForChange,
+  getRotateDays,
+  setRotateDays,
+  passwordAgeDays,
   updateEntry,
   vaultName,
   type EntryInput,
@@ -491,12 +495,15 @@ type Tab = 'home' | 'search' | 'check' | 'settings';
 
 // 아래 탐색 막대: 홈·검색·점검·설정
 function nav(active: Tab): HTMLElement {
-  const item = (tab: Tab, label: string, name: IconName, go: () => void): HTMLElement =>
-    h('button', { type: 'button', 'aria-current': tab === active ? 'page' : undefined, onclick: go }, icon(name, 22), label);
+  const item = (tab: Tab, label: string, name: IconName, go: () => void, badge = 0): HTMLElement =>
+    h('button', { type: 'button', 'aria-current': tab === active ? 'page' : undefined, 'aria-label': badge ? `${label}, 바꿀 암호 ${badge}개` : undefined, onclick: go },
+      h('span', { class: 'nav-icon' }, icon(name, 22), badge ? h('span', { class: 'badge', 'aria-hidden': 'true' }) : null),
+      label);
+  const due = db ? dueForChange(db).length : 0;
   return h('nav', { class: 'nav', 'aria-label': '주 메뉴' },
     item('home', '홈', 'home', () => renderList()),
     item('search', '검색', 'search', () => renderSearch()),
-    item('check', '점검', 'check', renderCheck),
+    item('check', '점검', 'check', renderCheck, due),
     item('settings', '설정', 'settings', () => void renderMenu()),
   );
 }
@@ -573,11 +580,51 @@ function renderSearch(query = ''): void {
   search.focus();
 }
 
+const ROTATE_CHOICES = [90, 180, 365];
+
+function ageText(days: number): string {
+  if (days < 1) return '오늘 바꿈';
+  if (days < 60) return `${days}일 전에 바꿈`;
+  if (days < 730) return `${Math.floor(days / 30)}개월 전에 바꿈`;
+  return `${Math.floor(days / 365)}년 전에 바꿈`;
+}
+
+// 점검: 바꾼 지 오래된 암호를 모아, 주기적으로 바꾸도록 돕는다
 function renderCheck(): void {
   if (!db) return lock();
+  const days = getRotateDays(db);
+  const due = dueForChange(db);
+  const all = listEntries(db);
+  const oldest = all.reduce<EntryView | null>((o, e) => (!o || e.passwordChangedAt < o.passwordChangedAt ? e : o), null);
+  const choice = (d: number): HTMLElement =>
+    h('button', { type: 'button', class: d === days ? 'small primary' : 'small ghost', 'aria-pressed': d === days ? 'true' : 'false', onclick: async () => {
+      setRotateDays(db!, d);
+      await persist();
+      renderCheck();
+    } }, d === 365 ? '1년' : `${d}일`);
   show(
     h('header', { class: 'top' }, h('h1', {}, '점검')),
-    h('p', { class: 'lead' }, '약하거나 여러 곳에 같이 쓰는 암호를 이 기기 안에서 찾아 주는 자리예요. 아직 만드는 중이에요.'),
+    h('p', { class: 'lead' }, `암호를 바꾼 지 ${days === 365 ? '1년' : `${days}일`}이 지나면 여기에 모아요. 유출이 의심되면 주기와 상관없이 바로 바꿔 주세요.`),
+    h('div', { class: 'section' },
+      h('div', { class: 'section-head' }, h('span', { class: 'section-label' }, '바꿀 주기')),
+      h('div', { class: 'choices', role: 'group', 'aria-label': '바꿀 주기' }, ...ROTATE_CHOICES.map(choice)),
+    ),
+    h('section', { class: 'section' },
+      h('div', { class: 'section-head' }, h('span', { class: 'section-label' }, `바꿀 때가 됐어요 ${due.length}개`)),
+      h('ul', { class: 'entries' },
+        ...(due.length
+          ? due.map((e) =>
+              h('li', {}, h('button', { class: 'row', onclick: () => renderDetail(e.id) },
+                h('span', { class: 'title' }, e.title || '(제목 없음)'),
+                h('span', { class: 'meta' }, [ageText(passwordAgeDays(e)), e.url && host(e.url)].filter(Boolean).join(' · ')),
+              )),
+            )
+          : [h('li', { class: 'empty' }, all.length && oldest
+              ? `바꿀 때가 된 암호가 없어요. 가장 오래된 암호는 '${oldest.title || '(제목 없음)'}'이고 ${ageText(passwordAgeDays(oldest))}.`
+              : '아직 항목이 없어요.')]),
+      ),
+      due.length ? h('p', { class: 'hint' }, '항목을 눌러 사이트에서 암호를 바꾼 뒤, 고치기에서 새 암호를 저장하면 목록에서 빠져요.') : null,
+    ),
     nav('check'),
   );
 }
@@ -635,6 +682,7 @@ function renderDetail(id: string): void {
     ['아이디', h('span', {}, e.username || '-')],
     ['암호', h('span', { class: 'inline' }, secret, toggle)],
     ['주소', h('span', {}, e.url || '-')],
+    ['바꾼 때', h('span', {}, ageText(passwordAgeDays(e)))],
   ];
   show(
     h('header', { class: 'top' }, h('h1', {}, e.title || '(제목 없음)'), h('button', { class: 'ghost small', onclick: () => renderList() }, '목록')),
