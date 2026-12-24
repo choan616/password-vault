@@ -38,7 +38,9 @@ p.hint { margin: 0 0 14px; word-break: keep-all; }
 .section { margin-bottom: 40px; }
 .section-head { display: flex; align-items: center; justify-content: space-between; padding-bottom: 4px; }
 .section-label { font-size: 12px; font-weight: 700; color: var(--accent); letter-spacing: 1.5px; }
-.field { display: block; margin-bottom: 18px; }
+.field { display: block; margin-bottom: 24px; }
+.field .hint { display: block; margin-top: 10px; padding: 0 4px; line-height: 1.55; word-break: keep-all; }
+input[type=search] + div { margin-top: 20px; }
 .label { display: flex; justify-content: space-between; font-size: 13px; color: var(--muted); margin-bottom: 6px; }
 input[type=text], input[type=password], input[type=url], input[type=search], textarea {
   width: 100%; font: inherit; color: inherit; background: transparent;
