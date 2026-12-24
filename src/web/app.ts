@@ -30,6 +30,7 @@ import { encodeEntryForQr, receiveEntryFromQr, vaultFingerprint, DEFAULT_MAX_AGE
 import { qrImage, startScanner, stopCamera } from './qr';
 import { fillTab, getActiveTab, isExtension, type FillResult } from './platform';
 import { icon, type IconName } from './icons';
+import { importEntries, readPasswordCsv } from '../core/csv-import';
 import { EXTENSION_DOWNLOAD_URL, hasNewVersion } from './update';
 import { biometricAvailable, biometricEnabled, disableBiometric, enableBiometric, getBioRecord, unlockWithBiometric } from './biometric';
 
@@ -247,6 +248,60 @@ function mergeButton(): HTMLElement {
     if (file) renderMerge(await file.arrayBuffer(), file.name);
   });
   return h('label', { class: 'button ghost' }, '다른 기기 파일 합치기', input);
+}
+
+function csvButton(): HTMLElement {
+  const input = h('input', { type: 'file', accept: '.csv,text/csv', class: 'hidden' });
+  input.addEventListener('change', async () => {
+    const file = input.files?.[0];
+    input.value = '';
+    if (file) renderCsvImport(await file.text(), file.name);
+  });
+  return h('label', { class: 'button ghost' }, '다른 앱 암호 가져오기(CSV)', input);
+}
+
+// 구글·애플 암호 등에서 내보낸 CSV를 미리 보고 보관함에 넣는다. CSV 내용은 저장하지 않는다.
+function renderCsvImport(text: string, fileName: string): void {
+  if (!db) return lock();
+  let parsed: ReturnType<typeof readPasswordCsv>;
+  try {
+    parsed = readPasswordCsv(text);
+  } catch (err) {
+    show(
+      h('header', { class: 'top' }, h('h1', {}, 'CSV 가져오기')),
+      h('p', { class: 'error', role: 'alert' }, (err as Error).message),
+      h('div', { class: 'actions' }, h('button', { class: 'ghost', onclick: () => void renderMenu() }, '설정으로')),
+    );
+    return;
+  }
+  const { entries, skippedNoPassword } = parsed;
+  const submit = h('button', { class: 'primary', disabled: entries.length === 0 }, `${entries.length}개 가져오기`);
+  submit.addEventListener('click', async () => {
+    const done = busy(submit, '가져오는 중…');
+    try {
+      const { added, duplicates } = importEntries(db!, entries);
+      await persist();
+      toast(duplicates ? `${added}개를 넣었어요. 이미 있던 ${duplicates}개는 건너뛰었어요.` : `${added}개를 넣었어요.`);
+      renderList();
+    } finally {
+      done();
+    }
+  });
+  const preview = entries.slice(0, 5);
+  show(
+    h('header', { class: 'top' }, h('h1', {}, 'CSV 가져오기')),
+    h('p', { class: 'lead' }, `${fileName}에서 암호 ${entries.length}개를 찾았어요.${skippedNoPassword ? ` 암호가 없는 ${skippedNoPassword}줄은 뺐어요.` : ''}`),
+    h('ul', { class: 'entries' },
+      ...preview.map((e) => h('li', {}, h('div', { class: 'row' },
+        h('span', { class: 'title' }, e.title),
+        h('span', { class: 'meta' }, [e.url && host(e.url), e.username].filter(Boolean).join(' · ')),
+      ))),
+      entries.length > preview.length ? h('li', { class: 'empty' }, `그 밖에 ${entries.length - preview.length}개`) : null,
+    ),
+    h('p', { class: 'warn' }, 'CSV 파일에는 암호가 그대로 적혀 있어요. 가져온 뒤에는 그 파일을 지우고, 휴지통도 비워 주세요.'),
+    h('p', { class: 'hint' }, '같은 주소·아이디·암호가 이미 있는 항목은 건너뛰어요. 가져온 암호의 바꾼 날은 오늘로 기록돼요.'),
+    h('div', { class: 'actions' }, submit, h('button', { class: 'ghost', onclick: () => void renderMenu() }, '취소')),
+  );
 }
 
 function renderMerge(bytes: ArrayBuffer, fileName: string): void {
@@ -643,6 +698,7 @@ async function renderMenu(): Promise<void> {
         : null,
       h('button', { class: 'ghost', onclick: exportFile }, '보관함 파일 내보내기'),
       mergeButton(),
+      csvButton(),
       importButton('보관함 파일 가져오기(지금 보관함을 바꿔요)'),
     ),
     h('p', { class: 'hint' }, `이 보관함 지문: `, h('strong', { class: 'mono' }, print), '. QR을 주고받는 두 기기의 지문이 같아야 해요.'),
