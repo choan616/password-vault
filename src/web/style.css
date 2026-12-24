@@ -7,6 +7,7 @@
   --line-strong: #3a3733;
   --accent: #e0a84a;
   --on-accent: #151413;
+  --button: #b8935a;
   --danger: #e0705f;
   --font: 'Manrope', 'Gothic A1', -apple-system, 'Apple SD Gothic Neo', sans-serif;
   color-scheme: dark;
@@ -55,7 +56,7 @@ button, .button {
   transition: background-color 0.4s ease, color 0.4s ease, border-color 0.4s ease;
 }
 button:disabled { opacity: 0.5; }
-.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.primary { background: var(--button); border-color: var(--button); color: var(--on-accent); }
 .ghost { border-color: var(--line-strong); }
 .danger { border-color: transparent; color: var(--danger); }
 .small { min-height: 36px; padding: 0 14px; font-size: 13px; }
