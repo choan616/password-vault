@@ -17,7 +17,7 @@ import {
 } from '../core/vault';
 import { loadStored, markExported, requestPersist, saveStored, type StoredVault } from './storage';
 import { field, h } from './dom';
-import { encodeEntryForQr, receiveEntryFromQr, DEFAULT_MAX_AGE_MS } from '../core/transfer';
+import { encodeEntryForQr, receiveEntryFromQr, vaultFingerprint, DEFAULT_MAX_AGE_MS } from '../core/transfer';
 import { qrImage, startScanner, stopCamera } from './qr';
 
 const AUTO_LOCK_MS = 3 * 60 * 1000;
@@ -297,7 +297,9 @@ function renderList(query = ''): void {
   );
 }
 
-function renderMenu(): void {
+async function renderMenu(): Promise<void> {
+  if (!db) return lock();
+  const print = await vaultFingerprint(db);
   show(
     h('header', { class: 'top' }, h('h1', {}, '더 보기')),
     h('div', { class: 'stack' },
@@ -306,6 +308,7 @@ function renderMenu(): void {
       importButton('보관함 파일 가져오기(지금 보관함을 바꿔요)'),
       h('button', { class: 'ghost', onclick: () => renderList() }, '목록으로'),
     ),
+    h('p', { class: 'hint' }, `이 보관함 지문: `, h('strong', { class: 'mono' }, print), '. QR을 주고받는 두 기기의 지문이 같아야 해요.'),
     h('p', { class: 'hint' }, '내보낸 파일은 KeePassXC나 KeePassium에서도 열려요. 파일은 잠겨 있어서 메신저나 케이블로 옮겨도 마스터 암호 없이는 못 열어요.'),
   );
 }
@@ -382,18 +385,20 @@ async function renderSend(id: string): Promise<void> {
     h('p', { class: 'lead' }, `'${e.title || '(제목 없음)'}' 항목이에요. 다른 기기에서 금고를 열고 'QR로 암호 받기'로 찍어 주세요.`),
     img,
     error ? h('p', { class: 'error' }, error) : null,
-    h('p', { class: 'hint' }, `이 QR은 ${minutes}분 동안만 받을 수 있고, 같은 보관함 파일을 가진 기기만 열 수 있어요. 다 옮겼으면 닫아 주세요.`),
+    h('p', { class: 'hint' }, `보관함 지문 `, h('strong', { class: 'mono' }, await vaultFingerprint(db)), `. 받는 기기의 지문도 같아야 해요. 이 QR은 ${minutes}분 동안만 받을 수 있어요.`),
   );
 }
 
-function renderReceive(): void {
+async function renderReceive(): Promise<void> {
   if (!db) return lock();
+  const print = await vaultFingerprint(db);
   const video = h('video', { class: 'camera', playsinline: true, muted: true });
   const status = h('p', { class: 'hint', role: 'status' }, '카메라를 켜는 중…');
   show(
     h('header', { class: 'top' }, h('h1', {}, 'QR로 받기'), h('button', { class: 'ghost small', onclick: () => renderList() }, '닫기')),
     video,
     status,
+    h('p', { class: 'hint' }, '이 기기 보관함 지문 ', h('strong', { class: 'mono' }, print)),
   );
   startScanner(video, async (text) => {
     status.textContent = '읽었어요. 저장하는 중…';

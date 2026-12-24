@@ -1,7 +1,7 @@
 // QR로 항목 하나를 보내고 받는 과정을 확인하는 테스트
 import { describe, expect, it } from 'vitest';
 import { addEntry, createVault, getPassword, listEntries, openVault, saveVault, type KdfOptions } from '../src/core/vault';
-import { decodeEntryFromQr, encodeEntryForQr, receiveEntryFromQr } from '../src/core/transfer';
+import { decodeEntryFromQr, encodeEntryForQr, receiveEntryFromQr, vaultFingerprint } from '../src/core/transfer';
 
 const FAST: KdfOptions = { memoryKiB: 1024, iterations: 2, parallelism: 1 };
 const sample = { title: 'GitHub', username: 'choan616', password: 'gh-secret-123', url: 'https://github.com/login', notes: '메모' };
@@ -38,7 +38,7 @@ describe('transfer', () => {
     const { pc } = await twoDevices();
     const stranger = createVault('master-pw', 'other', FAST);
     const qr = await encodeEntryForQr(pc, addEntry(pc, sample));
-    await expect(decodeEntryFromQr(stranger, qr)).rejects.toThrow('이 보관함으로 열 수 없는 QR');
+    await expect(decodeEntryFromQr(stranger, qr)).rejects.toThrow(/다른 보관함의 QR\(보낸 쪽 지문 [0-9A-F]{6}, 이 기기 지문 [0-9A-F]{6}\)/);
   });
 
   it('내용이 바뀐 QR은 거부한다', async () => {
@@ -46,7 +46,7 @@ describe('transfer', () => {
     const qr = await encodeEntryForQr(pc, addEntry(pc, sample));
     const last = qr.at(-2) === 'A' ? 'B' : 'A';
     const tampered = qr.slice(0, -2) + last + qr.slice(-1);
-    await expect(decodeEntryFromQr(phone, tampered)).rejects.toThrow();
+    await expect(decodeEntryFromQr(phone, tampered)).rejects.toThrow('QR을 제대로 읽지 못함');
   });
 
   it('10분이 지난 QR은 거부한다', async () => {
@@ -60,5 +60,16 @@ describe('transfer', () => {
   it('이 앱 QR이 아니면 거부한다', async () => {
     const { phone } = await twoDevices();
     await expect(decodeEntryFromQr(phone, 'https://example.com')).rejects.toThrow('이 앱의 QR이 아님');
+  });
+
+  it('파일을 옮긴 두 기기는 지문이 같고, 다른 보관함은 다르다', async () => {
+    const { pc, phone } = await twoDevices();
+    expect(await vaultFingerprint(phone)).toBe(await vaultFingerprint(pc));
+    expect(await vaultFingerprint(createVault('master-pw', 'x', FAST))).not.toBe(await vaultFingerprint(pc));
+  });
+
+  it('지문이 없는 예전 형식 QR은 알아보게 거부한다', async () => {
+    const { phone } = await twoDevices();
+    await expect(decodeEntryFromQr(phone, 'PV1:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA')).rejects.toThrow('예전 형식');
   });
 });

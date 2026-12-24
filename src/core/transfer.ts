@@ -23,9 +23,19 @@ function fromBase64Url(text: string): Uint8Array {
   return kdbxweb.ByteUtils.base64ToBytes(b64 + '='.repeat((4 - (b64.length % 4)) % 4));
 }
 
+function keyBytes(db: kdbxweb.Kdbx): Uint8Array<ArrayBuffer> {
+  return new Uint8Array(kdbxweb.ByteUtils.base64ToBytes(getTransferKey(db)));
+}
+
+// 두 기기가 같은 보관함인지 눈으로 맞춰 보는 짧은 지문. 전송 키 해시의 앞 3바이트라
+// QR 밖에 드러나도 키를 알아낼 수 없다.
+export async function vaultFingerprint(db: kdbxweb.Kdbx): Promise<string> {
+  const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', keyBytes(db)));
+  return [...hash.slice(0, 3)].map((b) => b.toString(16).padStart(2, '0')).join('').toUpperCase();
+}
+
 async function importKey(db: kdbxweb.Kdbx, usage: KeyUsage): Promise<CryptoKey> {
-  const raw = new Uint8Array(kdbxweb.ByteUtils.base64ToBytes(getTransferKey(db)));
-  return crypto.subtle.importKey('raw', raw, 'AES-GCM', false, [usage]);
+  return crypto.subtle.importKey('raw', keyBytes(db), 'AES-GCM', false, [usage]);
 }
 
 export async function encodeEntryForQr(db: kdbxweb.Kdbx, id: string, now = Date.now()): Promise<string> {
@@ -49,7 +59,7 @@ export async function encodeEntryForQr(db: kdbxweb.Kdbx, id: string, now = Date.
   const out = new Uint8Array(iv.length + cipher.length);
   out.set(iv);
   out.set(cipher, iv.length);
-  const text = PREFIX + toBase64Url(out);
+  const text = `${PREFIX}${await vaultFingerprint(db)}:${toBase64Url(out)}`;
   if (text.length > MAX_QR_CHARS) throw new Error('항목이 커서 QR 한 장에 담을 수 없음(메모를 줄여 주세요)');
   return text;
 }
@@ -61,7 +71,13 @@ export async function decodeEntryFromQr(
   maxAgeMs = DEFAULT_MAX_AGE_MS,
 ): Promise<EntryInput> {
   if (!text.startsWith(PREFIX)) throw new Error('이 앱의 QR이 아님');
-  const bytes = new Uint8Array(fromBase64Url(text.slice(PREFIX.length)));
+  const [senderPrint, body] = text.slice(PREFIX.length).split(':');
+  if (!body) throw new Error('예전 형식이거나 손상된 QR(보내는 쪽 금고를 새로 고침해 주세요)');
+  const myPrint = await vaultFingerprint(db);
+  if (senderPrint !== myPrint) {
+    throw new Error(`다른 보관함의 QR(보낸 쪽 지문 ${senderPrint}, 이 기기 지문 ${myPrint})`);
+  }
+  const bytes = new Uint8Array(fromBase64Url(body));
   if (bytes.length < 12 + 16) throw new Error('QR 내용이 손상됨');
   const key = await importKey(db, 'decrypt');
   let plain: ArrayBuffer;
@@ -72,8 +88,8 @@ export async function decodeEntryFromQr(
       bytes.slice(12),
     );
   } catch {
-    // 다른 보관함의 QR이거나 내용이 바뀐 경우
-    throw new Error('이 보관함으로 열 수 없는 QR');
+    // 지문은 같은데 열리지 않으면 QR이 잘못 읽혔거나 내용이 바뀐 경우
+    throw new Error('QR을 제대로 읽지 못함(다시 찍어 주세요)');
   }
   const payload = JSON.parse(new TextDecoder().decode(plain)) as Payload;
   if (payload.v !== 1) throw new Error('지원하지 않는 QR 버전');
