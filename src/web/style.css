@@ -30,7 +30,7 @@ h1 { font-size: 30px; font-weight: 800; letter-spacing: -0.03em; line-height: 1.
 .brand .sub { margin-top: 6px; }
 .sub, .meta, .hint { color: var(--muted); font-size: 14px; }
 p.hint { margin: 0 0 14px; word-break: keep-all; }
-.stack + .hint, .detail + .stack, .entries + .hint { margin-top: 32px; }
+.stack + .hint, .detail + .stack, .entries + .hint, form + .hint, .actions + .hint { margin-top: 32px; }
 .meta { font-size: 13px; }
 .lead { color: var(--muted); margin: 0 0 32px; word-break: keep-all; }
 .warn { color: var(--accent); font-size: 14px; margin: 0 0 32px; word-break: keep-all; }
