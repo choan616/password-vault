@@ -148,3 +148,10 @@ body.ext .nav { position: fixed; }
   .sheet, .sheet * { visibility: visible; }
   .sheet { position: absolute; inset: 0 auto auto 0; width: 100%; background: #fff; border-radius: 0; padding: 0; margin: 0; }
 }
+
+/* 홈 검색 중심: 큰 검색 칸, 한 줄 백업 알림, 검색 탭의 첫 글자 묶음 */
+input.search-big { min-height: 56px; font-size: 17px; }
+.backup-line { display: flex; align-items: center; justify-content: space-between; gap: var(--space-s); padding-left: var(--inset); margin: 0 0 var(--space-m); font-size: 13px; color: var(--accent); }
+.group-head { display: flex; width: 100%; align-items: center; justify-content: space-between; min-height: 48px; padding: 0 var(--space-xs) 0 var(--inset); border: none; border-bottom: 1px solid var(--line); border-radius: 0; background: transparent; color: var(--ink); font: inherit; cursor: pointer; }
+.group-key { font-size: 16px; font-weight: 700; }
+.group-count { font-size: 13px; color: var(--muted); }

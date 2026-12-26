@@ -32,6 +32,7 @@ import { fillTab, getActiveTab, isExtension, type FillResult } from './platform'
 import { icon, type IconName } from './icons';
 import { importEntries, markExisting, readPasswordCsv } from '../core/csv-import';
 import { isZip, readCsvFromZip } from '../core/zip';
+import { groupByInitial } from '../core/initials';
 import { EXTENSION_DOWNLOAD_URL, hasNewVersion } from './update';
 import { biometricAvailable, biometricEnabled, disableBiometric, enableBiometric, getBioRecord, unlockWithBiometric } from './biometric';
 
@@ -624,48 +625,87 @@ function sortedEntries(): EntryView[] {
   return listEntries(db!).sort((a, b) => a.title.localeCompare(b.title, 'ko'));
 }
 
+function matchEntries(query: string): EntryView[] {
+  const q = query.trim().toLowerCase();
+  return q ? sortedEntries().filter((e) => [e.title, e.username, e.url].some((v) => v.toLowerCase().includes(q))) : [];
+}
+
+// 검색 칸과 결과: 검색어가 있으면 맞는 항목, 없으면 whenEmpty()가 그린 내용을 보여 준다.
+function searchArea(query: string, big: boolean, whenEmpty: () => HTMLElement): { input: HTMLInputElement; area: HTMLElement } {
+  const input = h('input', { type: 'search', class: big ? 'search-big' : '', placeholder: '사이트나 아이디로 찾기', value: query, autocomplete: 'off', 'aria-label': '찾기' }) as HTMLInputElement;
+  const results = h('div', { class: 'search-results' });
+  const fill = (): void => {
+    const q = input.value.trim();
+    results.replaceChildren(q ? entryRows(matchEntries(q), '맞는 항목이 없어요.') : whenEmpty());
+  };
+  input.addEventListener('input', fill);
+  fill();
+  return { input, area: h('div', {}, input, results) };
+}
+
 function renderList(): void {
   if (!db) return lock();
-  const items = sortedEntries();
-  const favorites = items.filter((e) => e.favorite);
+  const favorites = sortedEntries().filter((e) => e.favorite);
   const needsBackup = !stored?.exportedAt || stored.savedAt > stored.exportedAt;
+  const favoritesView = (): HTMLElement =>
+    h('section', { class: 'section' },
+      h('div', { class: 'section-head' },
+        h('span', { class: 'section-label' }, '즐겨찾기'),
+        h('button', { class: 'text', onclick: () => renderEdit() }, '+ 새 항목'),
+      ),
+      favorites.length
+        ? entryRows(favorites, '')
+        : h('p', { class: 'hint' }, '자주 쓰는 계정을 열고 ☆을 누르면 여기에 모여요. 전체 목록은 검색 탭에 있어요.'),
+    );
+  const { area } = searchArea('', true, favoritesView);
   show(
     brand('열려 있어요 · 3분 뒤 자동 잠금', h('button', { class: 'ghost small', onclick: lock }, '잠그기')),
     needsBackup
-      ? h('p', { class: 'warn' }, '바뀐 내용을 아직 파일로 내보내지 않았어요. 이 기기 저장소가 지워질 수 있어서 백업 파일이 필요해요. ',
-          h('button', { class: 'link', onclick: exportFile }, '지금 내보내기'))
+      ? h('div', { class: 'backup-line' },
+          h('span', {}, '백업하지 않은 변경이 있어요'),
+          h('button', { class: 'link', onclick: exportFile }, '내보내기'))
       : null,
     siteSection(),
-    favorites.length
-      ? h('section', { class: 'section' },
-          h('div', { class: 'section-head' }, h('span', { class: 'section-label' }, '즐겨찾기')),
-          entryRows(favorites, ''),
-        )
-      : null,
-    h('section', { class: 'section' },
-      h('div', { class: 'section-head' },
-        h('span', { class: 'section-label' }, `전체 ${items.length}개`),
-        h('button', { class: 'text', onclick: () => renderEdit() }, '+ 새 항목'),
-      ),
-      entryRows(items, '아직 항목이 없어요. + 새 항목으로 첫 암호를 넣어 보세요.'),
-    ),
+    area,
     nav('home'),
   );
 }
 
+// 검색 탭: 검색어가 없으면 전체를 첫 글자 묶음으로 접어 보여 주고, 누른 묶음만 펼친다.
+const openGroups = new Set<string>();
+function groupedList(): HTMLElement {
+  const items = sortedEntries();
+  const groups = groupByInitial(items);
+  const box = h('section', { class: 'section' },
+    h('div', { class: 'section-head' },
+      h('span', { class: 'section-label' }, `전체 ${items.length}개`),
+      h('button', { class: 'text', onclick: () => renderEdit() }, '+ 새 항목'),
+    ),
+  );
+  if (!groups.length) {
+    box.append(h('p', { class: 'hint' }, '아직 항목이 없어요. + 새 항목으로 첫 암호를 넣어 보세요.'));
+    return box;
+  }
+  for (const g of groups) {
+    const open = openGroups.has(g.key);
+    const head = h('button', { class: 'group-head', 'aria-expanded': String(open) },
+      h('span', { class: 'group-key' }, g.key),
+      h('span', { class: 'group-count' }, `${g.items.length}개 ${open ? '▾' : '▸'}`),
+    );
+    head.addEventListener('click', () => {
+      if (openGroups.has(g.key)) openGroups.delete(g.key); else openGroups.add(g.key);
+      box.replaceWith(groupedList());
+    });
+    box.append(h('div', { class: 'group' }, head, open ? entryRows(g.items, '') : null));
+  }
+  return box;
+}
+
 function renderSearch(query = ''): void {
   if (!db) return lock();
-  const search = h('input', { type: 'search', placeholder: '사이트나 아이디', value: query, autocomplete: 'off', 'aria-label': '찾기' });
-  const results = h('div', {});
-  const fill = (): void => {
-    const q = search.value.trim().toLowerCase();
-    const items = q ? sortedEntries().filter((e) => [e.title, e.username, e.url].some((v) => v.toLowerCase().includes(q))) : [];
-    results.replaceChildren(q ? entryRows(items, '맞는 항목이 없어요.') : h('p', { class: 'hint' }, '사이트 이름, 주소, 아이디로 찾을 수 있어요.'));
-  };
-  search.addEventListener('input', fill);
-  fill();
-  show(h('header', { class: 'top' }, h('h1', {}, '검색')), search, results, nav('search'));
-  search.focus();
+  const { input, area } = searchArea(query, false, groupedList);
+  show(h('header', { class: 'top' }, h('h1', {}, '검색')), area, nav('search'));
+  if (query) input.focus();
 }
 
 const ROTATE_CHOICES = [90, 180, 365];
